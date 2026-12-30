@@ -7,6 +7,7 @@ use Drupal\Core\DependencyInjection\DependencySerializationTrait;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpFoundation\Session\Storage\NativeSessionStorage;
 use Symfony\Component\HttpFoundation\Session\Storage\Proxy\AbstractProxy;
+use Symfony\Component\HttpFoundation\Session\Storage\Proxy\SessionHandlerProxy;
 
 /**
  * Manages user sessions.
@@ -59,6 +60,19 @@ class SessionManager extends NativeSessionStorage implements SessionManagerInter
     protected TimeInterface $time,
   ) {
     parent::__construct([], $handler, $metadata_bag);
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function setSaveHandler(AbstractProxy|\SessionHandlerInterface|null $saveHandler): void {
+    parent::setSaveHandler($saveHandler);
+    parse_str($_SERVER['APP_RUNTIME_MODE'] ?? '', $mode);
+    if (!empty($mode['worker']) && !headers_sent() && session_status() !== PHP_SESSION_ACTIVE && $this->saveHandler instanceof SessionHandlerProxy) {
+      // PHP outlives this storage in a worker. Keep ownership in the storage,
+      // not in PHP's process-wide callback table.
+      session_set_save_handler(new WeakSessionHandler($this->saveHandler), FALSE);
+    }
   }
 
   /**
