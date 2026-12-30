@@ -14,6 +14,7 @@ use Drupal\Core\Entity\Attribute\EntityType;
 use Drupal\Core\Plugin\Discovery\AttributeDiscoveryWithAnnotations;
 use Drupal\Core\StringTranslation\TranslationInterface;
 use Symfony\Component\DependencyInjection\ContainerInterface;
+use Symfony\Contracts\Service\ResetInterface;
 
 /**
  * Manages entity type plugin definitions.
@@ -34,7 +35,7 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
  * @see hook_entity_type_alter()
  * @see hook_entity_type_build()
  */
-class EntityTypeManager extends DefaultPluginManager implements EntityTypeManagerInterface {
+class EntityTypeManager extends DefaultPluginManager implements EntityTypeManagerInterface, ResetInterface {
 
   /**
    * Contains instantiated handlers keyed by handler type and entity type.
@@ -42,6 +43,41 @@ class EntityTypeManager extends DefaultPluginManager implements EntityTypeManage
    * @var array
    */
   protected $handlers = [];
+
+  /**
+   * The string translation service.
+   *
+   * NULL when the service is fetched through a service closure; use
+   * ::getStringTranslation().
+   *
+   * @var \Drupal\Core\StringTranslation\TranslationInterface|null
+   */
+  protected $stringTranslation;
+
+  /**
+   * Fetches the string translation service, if it is not held directly.
+   */
+  private ?\Closure $stringTranslationClosure = NULL;
+
+  /**
+   * The entity last installed schema repository.
+   *
+   * NULL when the service is fetched through a service closure; use
+   * ::getEntityLastInstalledSchemaRepository().
+   *
+   * @var \Drupal\Core\Entity\EntityLastInstalledSchemaRepositoryInterface|null
+   */
+  protected $entityLastInstalledSchemaRepository;
+
+  /**
+   * Fetches the last installed schema repository, if it is not held directly.
+   */
+  private ?\Closure $entityLastInstalledSchemaRepositoryClosure = NULL;
+
+  /**
+   * The checksum of the definition cache tags at the last reset.
+   */
+  private ?string $definitionsChecksum = NULL;
 
   /**
    * Constructs a new Entity plugin manager.
@@ -53,12 +89,13 @@ class EntityTypeManager extends DefaultPluginManager implements EntityTypeManage
    *   The module handler.
    * @param \Drupal\Core\Cache\CacheBackendInterface $cache
    *   The cache backend to use.
-   * @param \Drupal\Core\StringTranslation\TranslationInterface $stringTranslation
-   *   The string translation.
+   * @param \Drupal\Core\StringTranslation\TranslationInterface|\Closure $stringTranslation
+   *   The string translation, or a service closure that returns it.
    * @param \Drupal\Core\DependencyInjection\ClassResolverInterface $classResolver
    *   The class resolver.
-   * @param \Drupal\Core\Entity\EntityLastInstalledSchemaRepositoryInterface $entityLastInstalledSchemaRepository
-   *   The entity last installed schema repository.
+   * @param \Drupal\Core\Entity\EntityLastInstalledSchemaRepositoryInterface|\Closure $entityLastInstalledSchemaRepository
+   *   The entity last installed schema repository, or a service closure that
+   *   returns it.
    * @param \Symfony\Component\DependencyInjection\ContainerInterface $container
    *   The service container.
    */
@@ -66,9 +103,9 @@ class EntityTypeManager extends DefaultPluginManager implements EntityTypeManage
     \Traversable $namespaces,
     ModuleHandlerInterface $module_handler,
     CacheBackendInterface $cache,
-    protected TranslationInterface $stringTranslation,
+    TranslationInterface|\Closure $stringTranslation,
     protected ClassResolverInterface $classResolver,
-    protected EntityLastInstalledSchemaRepositoryInterface $entityLastInstalledSchemaRepository,
+    EntityLastInstalledSchemaRepositoryInterface|\Closure $entityLastInstalledSchemaRepository,
     protected ContainerInterface $container,
   ) {
     parent::__construct('Entity', $namespaces, $module_handler, EntityInterface::class);
@@ -77,6 +114,57 @@ class EntityTypeManager extends DefaultPluginManager implements EntityTypeManage
     $this->alterInfo('entity_type');
 
     $this->discovery = new AttributeDiscoveryWithAnnotations($this->subdir, $this->namespaces, EntityType::class, 'Drupal\Core\Entity\Annotation\EntityType');
+    // Service closures let a persistent worker reuse this manager across
+    // requests without holding request-scoped services.
+    if ($stringTranslation instanceof \Closure) {
+      $this->stringTranslationClosure = $stringTranslation;
+    }
+    else {
+      $this->stringTranslation = $stringTranslation;
+    }
+    if ($entityLastInstalledSchemaRepository instanceof \Closure) {
+      $this->entityLastInstalledSchemaRepositoryClosure = $entityLastInstalledSchemaRepository;
+    }
+    else {
+      $this->entityLastInstalledSchemaRepository = $entityLastInstalledSchemaRepository;
+    }
+  }
+
+  /**
+   * Prepares the manager for reuse by another request.
+   *
+   * Persistent workers call this between requests. Handlers are dropped,
+   * because they hold request-scoped services and loaded entities. Definitions
+   * are kept unless their cache tags were invalidated, including by another
+   * process.
+   */
+  public function reset(): void {
+    $this->handlers = [];
+    $checksum = (string) $this->container->get('cache_tags.invalidator.checksum')->getCurrentChecksum($this->cacheTags);
+    if ($checksum !== $this->definitionsChecksum) {
+      $this->definitions = NULL;
+      $this->definitionsChecksum = $checksum;
+    }
+  }
+
+  /**
+   * Gets the string translation service.
+   *
+   * @return \Drupal\Core\StringTranslation\TranslationInterface
+   *   The string translation service.
+   */
+  protected function getStringTranslation(): TranslationInterface {
+    return $this->stringTranslationClosure ? ($this->stringTranslationClosure)() : $this->stringTranslation;
+  }
+
+  /**
+   * Gets the entity last installed schema repository.
+   *
+   * @return \Drupal\Core\Entity\EntityLastInstalledSchemaRepositoryInterface
+   *   The entity last installed schema repository.
+   */
+  protected function getEntityLastInstalledSchemaRepository(): EntityLastInstalledSchemaRepositoryInterface {
+    return $this->entityLastInstalledSchemaRepositoryClosure ? ($this->entityLastInstalledSchemaRepositoryClosure)() : $this->entityLastInstalledSchemaRepository;
   }
 
   /**
@@ -167,7 +255,7 @@ class EntityTypeManager extends DefaultPluginManager implements EntityTypeManage
    * @internal
    */
   public function getActiveDefinition($entity_type_id) {
-    $definition = $this->entityLastInstalledSchemaRepository->getLastInstalledDefinition($entity_type_id);
+    $definition = $this->getEntityLastInstalledSchemaRepository()->getLastInstalledDefinition($entity_type_id);
     return $definition ?: $this->getDefinition($entity_type_id);
   }
 
@@ -233,7 +321,7 @@ class EntityTypeManager extends DefaultPluginManager implements EntityTypeManage
     }
 
     return $form_object
-      ->setStringTranslation($this->stringTranslation)
+      ->setStringTranslation($this->getStringTranslation())
       ->setModuleHandler($this->moduleHandler)
       ->setEntityTypeManager($this)
       ->setOperation($operation);
@@ -302,7 +390,7 @@ class EntityTypeManager extends DefaultPluginManager implements EntityTypeManage
       $handler->setModuleHandler($this->moduleHandler);
     }
     if (method_exists($handler, 'setStringTranslation')) {
-      $handler->setStringTranslation($this->stringTranslation);
+      $handler->setStringTranslation($this->getStringTranslation());
     }
 
     return $handler;
