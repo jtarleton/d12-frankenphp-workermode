@@ -1,0 +1,14 @@
+name: d12-frankenphp-workermode
+type: drupal12
+docroot: web
+composer_root: web
+php_version: "8.5"
+database:
+  type: mariadb
+  version: "11.8"
+composer_version: "2"
+corepack_enable: false
+web_environment:
+  - "SIMPLETEST_BASE_URL=http://localhost"
+  - "SIMPLETEST_DB=mysql://db:db@db/db"
+  - "BROWSERTEST_OUTPUT_DIRECTORY=/tmp/browser_output"
