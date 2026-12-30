@@ -167,6 +167,7 @@
                 "[project-root]/recipes/README.txt": "assets/scaffold/files/recipes.README.txt",
                 "[web-root]/.ht.router.php": "assets/scaffold/files/ht.router.php",
                 "[web-root]/.htaccess": "assets/scaffold/files/htaccess",
+                "[web-root]/Caddyfile": "assets/scaffold/files/Caddyfile",
                 "[web-root]/example.gitignore": "assets/scaffold/files/example.gitignore",
                 "[web-root]/index.php": "assets/scaffold/files/index.php",
                 "[web-root]/INSTALL.txt": "assets/scaffold/files/drupal.INSTALL.txt",
