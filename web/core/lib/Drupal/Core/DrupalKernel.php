@@ -1753,7 +1753,14 @@ class DrupalKernel implements DrupalKernelInterface, TerminableInterface {
       elseif (is_string($paths)) {
         $paths = $this->root . '/' . $paths;
       }
-      $class_loader->addPsr4($prefix . '\\', $paths);
+      // Kernel boots and container rebuilds can reuse the same class loader.
+      // Only append paths that are not already registered for this namespace.
+      // Preserve their order because Composer loads the first matching class.
+      $existing_paths = $class_loader->getPrefixesPsr4()[$prefix . '\\'] ?? [];
+      $new_paths = array_values(array_diff(array_unique((array) $paths), $existing_paths));
+      if ($new_paths) {
+        $class_loader->addPsr4($prefix . '\\', $new_paths);
+      }
     }
   }
 
