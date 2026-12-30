@@ -8,6 +8,7 @@ use Drupal\jsonapi\JsonApiResource\ResourceObject;
 use Drupal\jsonapi\Normalizer\Value\CacheableNormalization;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\HttpFoundation\RequestStack;
+use Symfony\Component\HttpKernel\Event\RequestEvent;
 use Symfony\Component\HttpKernel\Event\TerminateEvent;
 use Symfony\Component\HttpKernel\KernelEvents;
 
@@ -166,13 +167,35 @@ class ResourceObjectNormalizationCacher implements EventSubscriberInterface {
   }
 
   /**
-   * Writes normalizations of entities to cache, if any were created.
+   * Discards normalizations left over from a previous request.
+   *
+   * In a long-running process, if termination fails before ::onTerminate()
+   * runs, the queue persists. Writing those normalizations on the next request
+   * could cache them under a different user's permissions.
+   *
+   * @param \Symfony\Component\HttpKernel\Event\RequestEvent $event
+   *   The event to process.
+   */
+  public function onRequest(RequestEvent $event): void {
+    // Subrequests share the main request's queue and must preserve its entries.
+    if ($event->isMainRequest()) {
+      $this->toCache = [];
+    }
+  }
+
+  /**
+   * Writes the queued normalizations to the cache.
    *
    * @param \Symfony\Component\HttpKernel\Event\TerminateEvent $event
-   *   The Event to process.
+   *   The event to process.
    */
   public function onTerminate(TerminateEvent $event) {
-    foreach ($this->toCache as $value) {
+    // Clear the queue before the first write so it stays empty even if a write
+    // fails. Replaying the queue on a later request could restore invalidated
+    // entries or cache them under different cache context values.
+    $to_cache = $this->toCache;
+    $this->toCache = [];
+    foreach ($to_cache as $value) {
       [$object, $normalization_parts] = $value;
       $this->set($object, $normalization_parts);
     }
@@ -221,6 +244,10 @@ class ResourceObjectNormalizationCacher implements EventSubscriberInterface {
    * {@inheritdoc}
    */
   public static function getSubscribedEvents(): array {
+    // Run before RedirectLeadingSlashesSubscriber (priority 1000). A redirect
+    // stops the request event from propagating, but ::onTerminate() still runs
+    // and would write any entries left in the queue.
+    $events[KernelEvents::REQUEST][] = ['onRequest', 1001];
     $events[KernelEvents::TERMINATE][] = ['onTerminate'];
     return $events;
   }
