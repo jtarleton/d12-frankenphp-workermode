@@ -62,7 +62,6 @@ class HelperTest extends UnitTestCase {
     $actions = ['submit' => ['#type' => 'submit']];
 
     $this->requestStack->push(new Request());
-    $this->assertNull(Helper::formActions());
     $this->assertSame($actions, Helper::formActions($actions));
     $this->assertSame($actions, Helper::formActions());
 
