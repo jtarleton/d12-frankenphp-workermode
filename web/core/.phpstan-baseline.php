@@ -11768,12 +11768,6 @@ $ignoreErrors[] = [
 	'path' => __DIR__ . '/lib/Drupal/Core/Render/RenderContext.php',
 ];
 $ignoreErrors[] = [
-	'message' => '#^Invalid array key type Symfony\\\\Component\\\\HttpFoundation\\\\Request\\.$#',
-	'identifier' => 'offsetAccess.invalidOffset',
-	'count' => 2,
-	'path' => __DIR__ . '/lib/Drupal/Core/Render/Renderer.php',
-];
-$ignoreErrors[] = [
 	'message' => '#^Method Drupal\\\\Core\\\\Render\\\\Renderer\\:\\:addCacheableDependency\\(\\) has no return type specified\\.$#',
 	'identifier' => 'missingType.return',
 	'count' => 1,
@@ -11794,12 +11788,6 @@ $ignoreErrors[] = [
 $ignoreErrors[] = [
 	'message' => '#^PHPDoc tag @return with type Drupal\\\\Component\\\\Render\\\\MarkupInterface\\|string is incompatible with native type array\\.$#',
 	'identifier' => 'return.phpDocType',
-	'count' => 1,
-	'path' => __DIR__ . '/lib/Drupal/Core/Render/Renderer.php',
-];
-$ignoreErrors[] = [
-	'message' => '#^Static property Drupal\\\\Core\\\\Render\\\\Renderer\\:\\:\\$contextCollection \\(array\\<Drupal\\\\Core\\\\Render\\\\RenderContext\\>\\) does not accept SplObjectStorage\\<object, mixed\\>\\.$#',
-	'identifier' => 'assign.propertyType',
 	'count' => 1,
 	'path' => __DIR__ . '/lib/Drupal/Core/Render/Renderer.php',
 ];
