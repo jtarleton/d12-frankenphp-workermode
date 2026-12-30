@@ -4,6 +4,7 @@ namespace Drupal\Core\Session;
 
 use Drupal\Core\DependencyInjection\DependencySerializationTrait;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
+use Symfony\Contracts\Service\ResetInterface;
 
 /**
  * A proxied implementation of AccountInterface.
@@ -16,7 +17,7 @@ use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
  * allows legacy code to change the current user where the user cannot be
  * directly injected into dependent code.
  */
-class AccountProxy implements AccountProxyInterface {
+class AccountProxy implements AccountProxyInterface, ResetInterface {
 
   use DependencySerializationTrait;
 
@@ -57,6 +58,18 @@ class AccountProxy implements AccountProxyInterface {
     $this->account = $account;
     $this->id = $account->id();
     $this->eventDispatcher->dispatch(new AccountSetEvent($account), AccountEvents::SET_USER);
+  }
+
+  /**
+   * Resets the current user to the anonymous user.
+   *
+   * A kernel that handles several requests calls this between them, because
+   * requests without authentication do not set the account. Listeners to
+   * AccountEvents::SET_USER, such as the time zone resolver, also reset their
+   * state for the anonymous user.
+   */
+  public function reset(): void {
+    $this->setAccount(new AnonymousUserSession());
   }
 
   /**
