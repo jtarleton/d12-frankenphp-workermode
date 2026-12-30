@@ -15,6 +15,7 @@ use Drupal\Core\Config\NullStorage;
 use Drupal\Core\DependencyInjection\ContainerBuilder;
 use Drupal\Core\DependencyInjection\ServiceModifierInterface;
 use Drupal\Core\DependencyInjection\ServiceProviderInterface;
+use Drupal\Core\EventSubscriber\RedirectResponseSubscriber;
 use Drupal\Core\DependencyInjection\YamlFileLoader;
 use Drupal\Core\Extension\Extension;
 use Drupal\Core\Extension\ExtensionDiscovery;
@@ -23,6 +24,8 @@ use Drupal\Core\Http\TrustedHostsRequestFactory;
 use Drupal\Core\Installer\InstallerKernel;
 use Drupal\Core\Installer\InstallerRedirectTrait;
 use Drupal\Core\Language\Language;
+use Drupal\Core\Language\LanguageManagerInterface;
+use Drupal\Core\Routing\RedirectDestinationInterface;
 use Drupal\Core\Security\RequestSanitizer;
 use Drupal\Core\Site\Settings;
 use Drupal\Core\Test\TestDatabase;
@@ -37,6 +40,7 @@ use Symfony\Component\HttpFoundation\Session\Storage\MockArraySessionStorage;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Symfony\Component\HttpKernel\TerminableInterface;
+use Symfony\Component\Routing\RequestContextAwareInterface;
 
 /**
  * The DrupalKernel class is the core of Drupal itself.
@@ -140,6 +144,24 @@ class DrupalKernel implements DrupalKernelInterface, TerminableInterface {
    * @var bool
    */
   protected $prepared = FALSE;
+
+  /**
+   * Whether the previous HTTP request has reached termination.
+   */
+  private bool $requestTerminated = FALSE;
+
+  /**
+   * The backwards compatibility class loader registered by this kernel.
+   */
+  private ?BackwardsCompatibilityClassLoader $backwardsCompatibilityClassLoader = NULL;
+
+  /**
+   * The token of the cached container definition this kernel loaded.
+   *
+   * NULL when the container is not tracked, for example because it was not
+   * cached. The next main request then reboots the kernel.
+   */
+  private ?string $containerToken = NULL;
 
   /**
    * Holds the list of enabled modules.
@@ -513,9 +535,13 @@ class DrupalKernel implements DrupalKernelInterface, TerminableInterface {
       $this->classLoader->setApcuPrefix($prefix);
     }
 
+    if ($this->backwardsCompatibilityClassLoader !== NULL) {
+      spl_autoload_unregister([$this->backwardsCompatibilityClassLoader, 'loadClass']);
+      $this->backwardsCompatibilityClassLoader = NULL;
+    }
     if ($this->container->hasParameter('moved_classes')) {
-      $bc_class_loader = new BackwardsCompatibilityClassLoader($this->container->getParameter('moved_classes'));
-      spl_autoload_register([$bc_class_loader, 'loadClass']);
+      $this->backwardsCompatibilityClassLoader = new BackwardsCompatibilityClassLoader($this->container->getParameter('moved_classes'));
+      spl_autoload_register([$this->backwardsCompatibilityClassLoader, 'loadClass']);
     }
 
     $this->booted = TRUE;
@@ -691,6 +717,9 @@ class DrupalKernel implements DrupalKernelInterface, TerminableInterface {
    * {@inheritdoc}
    */
   public function terminate(Request $request, Response $response): void {
+    // Keep the container available throughout termination, including when a
+    // termination callback throws. Reset it before the next main request.
+    $this->requestTerminated = $this->booted;
     if ($this->booted && $this->getHttpKernel() instanceof TerminableInterface) {
       try {
         // Only run terminate() when essential services have been set up
@@ -727,6 +756,30 @@ class DrupalKernel implements DrupalKernelInterface, TerminableInterface {
     static::bootEnvironment();
 
     try {
+      $reboot = $type === self::MAIN_REQUEST && $this->requestTerminated;
+      if ($reboot && $this->isContainerCurrent()) {
+        try {
+          $this->resetForNextRequest();
+          $reboot = FALSE;
+        }
+        catch (\Throwable $e) {
+          trigger_error(sprintf('Resetting services for the next request failed, rebooting the kernel: %s', $e->getMessage()), E_USER_WARNING);
+        }
+      }
+      if ($reboot) {
+        // Retain compatibility with legacy callers until this API is removed.
+        // It uses the memory cache, so reset before the container is unset.
+        // @phpstan-ignore function.deprecated
+        drupal_static_reset();
+        $this->shutdown();
+        $this->bootstrapContainer = NULL;
+        $this->serviceYamls = $this->serviceProviderClasses = $this->serviceProviders = [];
+        $this->prepared = FALSE;
+        $this->requestTerminated = FALSE;
+        // No services, including those normally persisted during an in-request
+        // container rebuild, may carry request data into the next request.
+        \Drupal::unsetContainer();
+      }
       if (!$this->booted) {
         $this->initializeSettings($request);
         $this->boot();
@@ -972,6 +1025,7 @@ class DrupalKernel implements DrupalKernelInterface, TerminableInterface {
    */
   protected function initializeContainer() {
     $this->containerNeedsDumping = FALSE;
+    $this->containerToken = NULL;
     $session_started = FALSE;
     $all_messages = [];
     $config_is_syncing = FALSE;
@@ -1620,6 +1674,7 @@ class DrupalKernel implements DrupalKernelInterface, TerminableInterface {
     $saved = TRUE;
     try {
       $this->bootstrapContainer->get('cache.container')->set($this->getContainerCacheKey(), $container_definition);
+      $this->containerToken = $this->setContainerToken();
     }
     catch (\Exception) {
       // There is no way to get from the Cache API if the cache set was
@@ -1629,6 +1684,206 @@ class DrupalKernel implements DrupalKernelInterface, TerminableInterface {
     }
 
     return $saved;
+  }
+
+  /**
+   * Gets the services that persistent workers reset between main requests.
+   *
+   * Persistent workers keep every service instance for the next main request.
+   * Services that hold data from the previous request, or data that another
+   * process can change, are reset in place instead of being rebuilt, so every
+   * service that holds a reference to them keeps a valid instance.
+   *
+   * Reset methods are called in order, before each main request after the
+   * first, and only for services that were instantiated. A method name that
+   * starts with '?' is only called if the service has that method, for
+   * services whose class depends on the site, such as cache bins.
+   *
+   * @return array<string, string|\Closure>
+   *   Reset method names, or closures that receive the service, keyed by
+   *   service ID.
+   */
+  protected function getRequestResetServices(): array {
+    return [
+      // Hook implementation lists hold hook service instances.
+      'module_handler' => 'resetImplementations',
+      // Drops handlers, which hold loaded entities and per-account access
+      // results, and definitions when their cache tags were invalidated.
+      'entity_type.manager' => '?reset',
+      // Chained fast backends keep the consistent backend's last write time;
+      // memory backends keep their items.
+      'cache.bootstrap' => '?reset',
+      'cache.config' => '?reset',
+      'cache.discovery' => '?reset',
+      'cache.routes' => '?reset',
+      'cache.static' => '?reset',
+      'cache.memory' => '?reset',
+      'cache.access_policy_memory' => '?reset',
+      'entity.memory_cache' => '?reset',
+      // Cache tag checksums; another process can invalidate the tags.
+      'cache_tags.invalidator.checksum' => '?reset',
+      // Configuration and state saved by another process.
+      'config.storage' => 'resetListCache',
+      'config.factory' => 'reset',
+      'state' => 'resetCache',
+      'locale.config_manager' => '?reset',
+      'menu_link.static.overrides' => 'reload',
+      // Menu link definitions kept by the private menu tree storage.
+      'plugin.manager.menu.link' => 'resetDefinitions',
+      // Request state.
+      'current_user' => '?reset',
+      'current_route_match' => 'resetRouteMatch',
+      'theme.manager' => 'resetActiveTheme',
+      'redirect.destination' => static function (RedirectDestinationInterface $redirect_destination): void {
+        $redirect_destination->set(NULL);
+      },
+      'redirect_response_subscriber' => static function (RedirectResponseSubscriber $subscriber): void {
+        $subscriber->setIgnoreDestination(FALSE);
+      },
+      // Negotiated languages per negotiation method.
+      'language_negotiator' => '?reset',
+      // Resetting all language types at once also deletes a shared cache item.
+      'language_manager' => static function (LanguageManagerInterface $language_manager): void {
+        foreach ($language_manager->getLanguageTypes() as $type) {
+          $language_manager->reset($type);
+        }
+      },
+      // Listeners added during a request.
+      'event_dispatcher' => '?reset',
+      // @todo The services below have no reset method. Add one to each and
+      //   use it here instead of setting their properties.
+      // Placeholder results from earlier requests bypass cache invalidation
+      // and cache contexts.
+      'render_cache' => static::resetProperties(['placeholderResultsCache' => []]),
+      // Built tabs include access results for the current user and route.
+      'plugin.manager.menu.local_task' => static::resetProperties(['taskData' => NULL, 'instances' => []]),
+      // Runtime contexts such as the current user and the route's entity.
+      'context.repository' => static::resetProperties(['contexts' => []]),
+      'pager.manager' => static::resetProperties(['pagers' => NULL, 'maxPagerElementId' => -1]),
+      'page_cache_kill_switch' => static::resetProperties(['kill' => FALSE]),
+      // AliasManager::cacheClear() also clears the shared prefix list.
+      'path_alias.manager' => static::resetProperties([
+        'lookupMap' => [],
+        'noPath' => [],
+        'noAlias' => [],
+        'requestedPaths' => [],
+      ]),
+      'Drupal\Core\Queue\InstantQueueRunnerInterface' => static::resetProperties(['queues' => []]),
+      'layout_builder.tempstore_repository' => static::resetProperties(['cache' => []]),
+      // RouteProvider::reset() also invalidates the shared routes cache tag.
+      'router.route_provider' => static::resetProperties(['routes' => []]),
+      // PathValidator replaces the router's context and restores it
+      // afterwards, which leaves a GET context on the router when placeholders
+      // that validate paths render in interleaved fibers. Matching also
+      // accumulates the allowed methods of routes that did not match.
+      'router.no_access_checks' => function (RequestContextAwareInterface $router): void {
+        (static::resetProperties(['allow' => [], 'allowSchemes' => []]))($router);
+        $router->setContext($this->container->get('router.request_context'));
+      },
+    ];
+  }
+
+  /**
+   * Returns a reset that sets properties of a service to the given values.
+   *
+   * This is for services without a reset method. Properties that the class of
+   * the service does not declare are skipped, for example when a module
+   * replaces the class.
+   *
+   * @param array<string, mixed> $values
+   *   The property values, keyed by property name.
+   *
+   * @return \Closure
+   *   A closure that receives the service.
+   */
+  protected static function resetProperties(array $values): \Closure {
+    return static function (object $service) use ($values): void {
+      (function () use ($values): void {
+        foreach ($values as $property => $value) {
+          if (property_exists($this, $property)) {
+            $this->$property = $value;
+          }
+        }
+      })->call($service);
+    };
+  }
+
+  /**
+   * Checks whether the loaded container matches the cached definition.
+   *
+   * Another process that rebuilds or invalidates the container replaces or
+   * deletes the token that is stored with the cached definition.
+   *
+   * @return bool
+   *   TRUE if the kernel can keep its container for the next main request.
+   */
+  private function isContainerCurrent(): bool {
+    return $this->booted
+      && $this->containerToken !== NULL
+      && $this->getContainerToken() === $this->containerToken;
+  }
+
+  /**
+   * Gets the token stored with the cached container definition.
+   *
+   * @return string|null
+   *   The token, or NULL if there is none.
+   */
+  private function getContainerToken(): ?string {
+    $cache = $this->bootstrapContainer->get('cache.container')->get($this->getContainerCacheKey() . ':token');
+    return $cache ? $cache->data : NULL;
+  }
+
+  /**
+   * Stores a new token with the cached container definition.
+   *
+   * @return string
+   *   The new token.
+   */
+  private function setContainerToken(): string {
+    $token = bin2hex(random_bytes(16));
+    $this->bootstrapContainer->get('cache.container')->set($this->getContainerCacheKey() . ':token', $token);
+    return $token;
+  }
+
+  /**
+   * Resets services for the next main request.
+   *
+   * @throws \Throwable
+   *   The first exception thrown by a reset method, after all reset methods
+   *   were called.
+   */
+  protected function resetForNextRequest(): void {
+    $exception = NULL;
+    foreach ($this->getRequestResetServices() as $id => $method) {
+      if (!$this->container->initialized($id)) {
+        continue;
+      }
+      $service = $this->container->get($id);
+      try {
+        if ($method instanceof \Closure) {
+          $method($service);
+        }
+        elseif (!str_starts_with($method, '?')) {
+          $service->$method();
+        }
+        elseif (method_exists($service, $method = substr($method, 1))) {
+          $service->$method();
+        }
+      }
+      catch (\Throwable $e) {
+        // A failing reset must not prevent the remaining resets.
+        $exception ??= $e;
+      }
+    }
+    $this->prepared = FALSE;
+    $this->requestTerminated = FALSE;
+    // Retain compatibility with legacy callers until this API is removed.
+    // @phpstan-ignore function.deprecated
+    drupal_static_reset();
+    if ($exception !== NULL) {
+      throw $exception;
+    }
   }
 
   /**
@@ -1928,7 +2183,11 @@ class DrupalKernel implements DrupalKernelInterface, TerminableInterface {
     // If the module list hasn't already been set in updateModules and we are
     // not forcing a rebuild, then try and load the container from the cache.
     if (!$this->moduleList && !$this->containerNeedsRebuild) {
-      return $this->getCachedContainerDefinition();
+      $container_definition = $this->getCachedContainerDefinition();
+      if (isset($container_definition)) {
+        $this->containerToken = $this->getContainerToken() ?? $this->setContainerToken();
+      }
+      return $container_definition;
     }
     return NULL;
   }
