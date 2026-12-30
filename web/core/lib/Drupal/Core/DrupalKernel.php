@@ -791,6 +791,12 @@ class DrupalKernel implements DrupalKernelInterface, TerminableInterface {
         $this->initializeSettings($request);
         $this->boot();
       }
+      // The theme manager keeps its active theme when the kernel is reused, for
+      // example by a persistent worker. Reset it so that each main request
+      // negotiates its own theme. Subrequests keep the current active theme.
+      if ($type === self::MAIN_REQUEST && $this->container->initialized('theme.manager')) {
+        $this->container->get('theme.manager')->resetActiveTheme();
+      }
       $response = $this->getHttpKernel()->handle($request, $type, $catch);
     }
     catch (\Exception $e) {
