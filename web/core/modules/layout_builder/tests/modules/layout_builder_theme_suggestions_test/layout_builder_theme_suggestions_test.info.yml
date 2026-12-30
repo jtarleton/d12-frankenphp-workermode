@@ -1,0 +1,7 @@
+name: 'Layout Builder Field Block Theme Suggestions Test'
+type: module
+description: 'Support module for testing.'
+package: Testing
+version: VERSION
+dependencies:
+  - drupal:layout_builder
