@@ -30,9 +30,13 @@ final class ProbeMiddleware implements HttpKernelInterface {
     $state_cached = (bool) $this->container->get('cache.bootstrap')->get('state');
     $lock = $this->container->get('lock');
     $lock_free = $lock->lockMayBeAvailable('worker_probe');
+    $batch_clean = !function_exists('batch_get') || !batch_get();
     $response = $this->httpKernel->handle($request, $type, $catch);
     if ($request->headers->has('X-Probe-Lock')) {
       (void) $lock->acquire('worker_probe', 300);
+    }
+    if ($request->headers->has('X-Probe-Batch')) {
+      batch_set(['operations' => [['strlen', ['worker_probe']]]]);
     }
     if ($request->headers->has('X-Probe-Throw')) {
       throw new \Error('Deliberate failure outside of the HTTP kernel.');
@@ -45,6 +49,7 @@ final class ProbeMiddleware implements HttpKernelInterface {
       'X-Probe-State-Cached' => (int) $state_cached,
       'X-Probe-Container' => spl_object_id($this->container),
       'X-Probe-Lock-Free' => (int) $lock_free,
+      'X-Probe-Batch-Clean' => (int) $batch_clean,
       'X-Probe-Memory' => memory_get_usage(),
     ]);
     return $response;

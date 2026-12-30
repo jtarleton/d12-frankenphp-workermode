@@ -109,6 +109,9 @@ check('failed request is not left on the request stack', ($next['headers']['x-pr
 request('/user/login?n=' . bin2hex(random_bytes(6)), NULL, [], ['X-Probe-Lock: 1']);
 check('lock of a request is released before the next one', (anonymous()['headers']['x-probe-lock-free'] ?? '') === '1');
 
+request('/user/login?n=' . bin2hex(random_bytes(6)), NULL, [], ['X-Probe-Batch: 1']);
+check('batch of a request does not reach the next one', (anonymous()['headers']['x-probe-batch-clean'] ?? '') === '1');
+
 for ($i = 0; $i < 20; $i++) {
   anonymous();
 }

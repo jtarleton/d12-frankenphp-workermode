@@ -767,6 +767,16 @@ class DrupalKernel implements DrupalKernelInterface, TerminableInterface {
 
     try {
       $reboot = $type === self::MAIN_REQUEST && $this->resetServices && $this->handlingRequests === 0;
+      if ($reboot && function_exists('batch_get')) {
+        // Neither drupal_static_reset() nor a new container clears the current
+        // batch and its queues. The next request must load its batch from the
+        // storage, which checks that the batch belongs to the session.
+        // @see \Drupal\Core\Batch\BatchStorage::load()
+        $batch = &batch_get();
+        $batch = [];
+        unset($batch);
+        _batch_queue(NULL);
+      }
       if ($reboot && $this->isContainerCurrent()) {
         try {
           $this->resetForNextRequest();
