@@ -254,6 +254,8 @@ services:
     tags:
       - { name: cache_tags_invalidator}
       - { name: backend_overridable }
+      # Reset this before services that compare checksums when they are reset.
+      - { name: kernel.reset, method: reset, priority: 100 }
   Drupal\Core\Cache\CacheTagsChecksumInterface: '@cache_tags.invalidator.checksum'
   cache_tags.preloader:
     class: Drupal\Core\Cache\EventSubscriber\CacheTagPreloadSubscriber
@@ -429,6 +431,8 @@ services:
     class: Drupal\Core\Config\ConfigFactory
     tags:
       - { name: service_collector, tag: 'config.factory.override', call: addOverride }
+      # Another process may have changed the configuration.
+      - { name: kernel.reset, method: reset }
     arguments: ['@config.storage', '@event_dispatcher', '@config.typed']
   Drupal\Core\Config\ConfigFactoryInterface: '@config.factory'
   Drupal\Core\Config\ConfigImporterFactory:
@@ -646,6 +650,9 @@ services:
     arguments: ['@keyvalue', '@cache.bootstrap', '@lock']
     tags:
       - { name: needs_destruction }
+      # Another process may have changed the state. Do not use resetCache() here,
+      # because it also deletes the shared cache item.
+      - { name: kernel.reset, method: reset }
   Drupal\Core\State\StateInterface: '@state'
   queue:
     class: Drupal\Core\Queue\QueueFactory
@@ -765,6 +772,9 @@ services:
   entity.memory_cache:
     class: Drupal\Core\Cache\MemoryCache\LruMemoryCache
     arguments: ['@datetime.time', '%entity.memory_cache.slots%']
+    tags:
+      # Another process may have changed the entities.
+      - { name: kernel.reset, method: reset }
   Drupal\Core\Cache\MemoryCache\MemoryCacheInterface:
     alias: 'entity.memory_cache'
     deprecated: 'The "%alias_id%" service is deprecated in drupal:11.3.0 and is removed from drupal:13.0.0. Use #Autowire to pick a specific cache bin, such as cache.memory. See https://www.drupal.org/node/3546856'
@@ -953,6 +963,8 @@ services:
   current_route_match:
     class: Drupal\Core\Routing\CurrentRouteMatch
     arguments: ['@request_stack']
+    tags:
+      - { name: kernel.reset, method: resetRouteMatch }
   Drupal\Core\Routing\RouteMatchInterface: '@current_route_match'
   event_dispatcher:
     class: Drupal\Core\EventDispatcher\EventDispatcher
@@ -1124,6 +1136,9 @@ services:
     arguments: ['@database']
     tags:
       - { name: backend_overridable }
+      # Locks belong to one request. The backend only registers its shutdown
+      # function once, when it is instantiated.
+      - { name: kernel.reset, method: releaseAll }
   lock.persistent:
     class: Drupal\Core\Lock\PersistentDatabaseLockBackend
     arguments: ['@database']
@@ -1655,6 +1670,8 @@ services:
   theme.manager:
     class: Drupal\Core\Theme\ThemeManager
     autowire: true
+    tags:
+      - { name: kernel.reset, method: resetActiveTheme }
     calls:
       - [setThemeRegistry, ['@theme.registry']]
   Drupal\Core\Theme\ThemeManagerInterface: '@theme.manager'
@@ -1727,6 +1744,9 @@ services:
   current_user:
     class: Drupal\Core\Session\AccountProxy
     arguments: ['@event_dispatcher']
+    tags:
+      # Listeners read configuration, so reset this after the configuration.
+      - { name: kernel.reset, method: reset, priority: -100 }
   Drupal\Core\Session\AccountInterface: '@current_user'
   Drupal\Core\Session\AccountProxyInterface: '@current_user'
   session_configuration:

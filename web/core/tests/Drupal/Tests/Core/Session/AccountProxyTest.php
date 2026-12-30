@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\Core\Session;
 
-use Drupal\Core\Session\AccountEvents;
 use Drupal\Core\Session\AccountInterface;
 use Drupal\Core\Session\AccountProxy;
 use Drupal\Core\Session\AccountSetEvent;
@@ -77,20 +76,21 @@ class AccountProxyTest extends UnitTestCase {
   }
 
   /**
-   * Tests that reset() replaces the account with the anonymous user.
+   * Tests that a reset sets the anonymous user and notifies listeners.
    */
   public function testReset(): void {
-    $dispatcher = $this->prophesize(EventDispatcherInterface::class);
-    $dispatcher->dispatch(Argument::any(), Argument::any())->willReturn(new Event());
-    $account_proxy = new AccountProxy($dispatcher->reveal());
+    $account_ids = [];
+    $dispatcher = $this->createStub(EventDispatcherInterface::class);
+    $dispatcher->method('dispatch')->willReturnCallback(function (AccountSetEvent $event) use (&$account_ids): object {
+      $account_ids[] = $event->getAccount()->id();
+      return $event;
+    });
+    $account_proxy = new AccountProxy($dispatcher);
     $account_proxy->setAccount(new UserSession(['uid' => 2]));
-    $this->assertSame(2, $account_proxy->id());
-
     $account_proxy->reset();
-    $this->assertSame(0, $account_proxy->id());
     $this->assertTrue($account_proxy->isAnonymous());
-    // Listeners such as the time zone resolver are notified of the change.
-    $dispatcher->dispatch(Argument::that(static fn($event) => $event instanceof AccountSetEvent && $event->getAccount()->isAnonymous()), AccountEvents::SET_USER)->shouldHaveBeenCalled();
+    $this->assertSame(0, $account_proxy->id());
+    $this->assertSame([2, 0], $account_ids);
   }
 
 }

@@ -2687,6 +2687,15 @@ function hook_validation_constraint_alter(array &$definitions) {
  *   at the end of a request to finalize operations, if this service was
  *   instantiated. Services should implement \Drupal\Core\DestructableInterface
  *   in this case.
+ * - kernel.reset: Indicates that a method needs to be called before the next
+ *   request, if this service was instantiated and one kernel handles several
+ *   requests, as in persistent application servers such as FrankenPHP workers.
+ *   The method must drop data that belongs to the previous request, or that
+ *   another process may have changed, and must not clear persistent caches. The
+ *   "method" attribute is the name of the method. Autoconfigured services that
+ *   implement \Symfony\Contracts\Service\ResetInterface get this tag
+ *   automatically. For the other attributes, see
+ *   \Drupal\Core\DependencyInjection\Compiler\RegisterResettableServicesPass.
  * - context_provider: Indicates a block context provider, used for example
  *   by block conditions. It has to implement
  *   \Drupal\Core\Plugin\Context\ContextProviderInterface.

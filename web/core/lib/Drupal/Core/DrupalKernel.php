@@ -146,9 +146,14 @@ class DrupalKernel implements DrupalKernelInterface, TerminableInterface {
   protected $prepared = FALSE;
 
   /**
-   * Whether the previous HTTP request has reached termination.
+   * Whether services must be reset before the next main request.
    */
-  private bool $requestTerminated = FALSE;
+  private bool $resetServices = FALSE;
+
+  /**
+   * The number of requests that are being handled, including nested requests.
+   */
+  private int $handlingRequests = 0;
 
   /**
    * The backwards compatibility class loader registered by this kernel.
@@ -564,6 +569,7 @@ class DrupalKernel implements DrupalKernelInterface, TerminableInterface {
     $this->moduleData = [];
     $this->themeList = NULL;
     $this->themeExtensions = [];
+    $this->resetServices = FALSE;
   }
 
   /**
@@ -717,9 +723,6 @@ class DrupalKernel implements DrupalKernelInterface, TerminableInterface {
    * {@inheritdoc}
    */
   public function terminate(Request $request, Response $response): void {
-    // Keep the container available throughout termination, including when a
-    // termination callback throws. Reset it before the next main request.
-    $this->requestTerminated = $this->booted;
     if ($this->booted && $this->getHttpKernel() instanceof TerminableInterface) {
       parse_str($_SERVER['APP_RUNTIME_MODE'] ?? '', $runtime_mode);
       try {
@@ -763,7 +766,7 @@ class DrupalKernel implements DrupalKernelInterface, TerminableInterface {
     static::bootEnvironment();
 
     try {
-      $reboot = $type === self::MAIN_REQUEST && $this->requestTerminated;
+      $reboot = $type === self::MAIN_REQUEST && $this->resetServices && $this->handlingRequests === 0;
       if ($reboot && $this->isContainerCurrent()) {
         try {
           $this->resetForNextRequest();
@@ -782,7 +785,6 @@ class DrupalKernel implements DrupalKernelInterface, TerminableInterface {
         $this->bootstrapContainer = NULL;
         $this->serviceYamls = $this->serviceProviderClasses = $this->serviceProviders = [];
         $this->prepared = FALSE;
-        $this->requestTerminated = FALSE;
         // No services, including those normally persisted during an in-request
         // container rebuild, may carry request data into the next request.
         \Drupal::unsetContainer();
@@ -797,7 +799,17 @@ class DrupalKernel implements DrupalKernelInterface, TerminableInterface {
       if ($type === self::MAIN_REQUEST && $this->container->initialized('theme.manager')) {
         $this->container->get('theme.manager')->resetActiveTheme();
       }
-      $response = $this->getHttpKernel()->handle($request, $type, $catch);
+      $this->handlingRequests++;
+      // Set this before the request is handled: a persistent application server
+      // may continue with the next request after an exception, without calling
+      // ::terminate().
+      $this->resetServices = TRUE;
+      try {
+        $response = $this->getHttpKernel()->handle($request, $type, $catch);
+      }
+      finally {
+        $this->handlingRequests--;
+      }
     }
     catch (\Exception $e) {
       if ($catch === FALSE) {
@@ -811,6 +823,53 @@ class DrupalKernel implements DrupalKernelInterface, TerminableInterface {
     $response->prepare($request);
 
     return $response;
+  }
+
+  /**
+   * Resets the state of services that a previous request instantiated.
+   *
+   * A persistent application server handles many requests with one kernel and
+   * one container. Services keep their instance, so that services which depend
+   * on them keep a valid reference, but services with the "kernel.reset" tag
+   * are told to drop the state of the previous request.
+   *
+   * @throws \Throwable
+   *   The first exception that a reset method threw, after all methods were
+   *   called. The next request must not be handled in that case, because it
+   *   could use data of the previous request.
+   *
+   * @see \Drupal\Core\DependencyInjection\Compiler\RegisterResettableServicesPass
+   */
+  private function resetServices(): void {
+    // The previous request is still on the stack if it was not terminated.
+    if ($this->prepared) {
+      $this->prepared = FALSE;
+      $this->container->get('request_stack')->pop();
+    }
+
+    $exception = NULL;
+    foreach ($this->container->getParameter('kernel.resettable_services') as $id => $methods) {
+      if (!$this->container->initialized($id)) {
+        continue;
+      }
+      $service = $this->container->get($id);
+      foreach ($methods as $method => $optional) {
+        if ($optional && !method_exists($service, $method)) {
+          continue;
+        }
+        try {
+          $service->$method();
+        }
+        catch (\Throwable $e) {
+          // A failure must not prevent that other services are reset.
+          $exception ??= $e;
+        }
+      }
+    }
+    if ($exception) {
+      throw $exception;
+    }
+    $this->resetServices = FALSE;
   }
 
   /**
@@ -1717,6 +1776,9 @@ class DrupalKernel implements DrupalKernelInterface, TerminableInterface {
    * process can change, are reset in place instead of being rebuilt, so every
    * service that holds a reference to them keeps a valid instance.
    *
+   * This lists only services that do not have the "kernel.reset" tag yet. They
+   * are reset after the services with the tag.
+   *
    * Reset methods are called in order, before each main request after the
    * first, and only for services that were instantiated. A method name that
    * starts with '?' is only called if the service has that method, for
@@ -1730,33 +1792,12 @@ class DrupalKernel implements DrupalKernelInterface, TerminableInterface {
     return [
       // Hook implementation lists hold hook service instances.
       'module_handler' => 'resetImplementations',
-      // Drops handlers, which hold loaded entities and per-account access
-      // results, and definitions when their cache tags were invalidated.
-      'entity_type.manager' => '?reset',
-      // Chained fast backends keep the consistent backend's last write time;
-      // memory backends keep their items.
-      'cache.bootstrap' => '?reset',
-      'cache.config' => '?reset',
-      'cache.discovery' => '?reset',
-      'cache.routes' => '?reset',
-      'cache.static' => '?reset',
-      'cache.memory' => '?reset',
-      'cache.access_policy_memory' => '?reset',
-      'entity.memory_cache' => '?reset',
-      // Cache tag checksums; another process can invalidate the tags.
-      'cache_tags.invalidator.checksum' => '?reset',
-      // Configuration and state saved by another process.
-      'config.storage' => 'resetListCache',
-      'config.factory' => 'reset',
-      'state' => 'resetCache',
+      // Configuration saved by another process.
       'locale.config_manager' => '?reset',
       'menu_link.static.overrides' => 'reload',
       // Menu link definitions kept by the private menu tree storage.
       'plugin.manager.menu.link' => 'resetDefinitions',
       // Request state.
-      'current_user' => '?reset',
-      'current_route_match' => 'resetRouteMatch',
-      'theme.manager' => 'resetActiveTheme',
       'redirect.destination' => static function (RedirectDestinationInterface $redirect_destination): void {
         $redirect_destination->set(NULL);
       },
@@ -1771,8 +1812,6 @@ class DrupalKernel implements DrupalKernelInterface, TerminableInterface {
           $language_manager->reset($type);
         }
       },
-      // Listeners added during a request.
-      'event_dispatcher' => '?reset',
       // @todo The services below have no reset method. Add one to each and
       //   use it here instead of setting their properties.
       // Placeholder results from earlier requests bypass cache invalidation
@@ -1878,6 +1917,12 @@ class DrupalKernel implements DrupalKernelInterface, TerminableInterface {
    */
   protected function resetForNextRequest(): void {
     $exception = NULL;
+    try {
+      $this->resetServices();
+    }
+    catch (\Throwable $e) {
+      $exception = $e;
+    }
     foreach ($this->getRequestResetServices() as $id => $method) {
       if (!$this->container->initialized($id)) {
         continue;
@@ -1899,8 +1944,7 @@ class DrupalKernel implements DrupalKernelInterface, TerminableInterface {
         $exception ??= $e;
       }
     }
-    $this->prepared = FALSE;
-    $this->requestTerminated = FALSE;
+    $this->resetServices = $exception !== NULL;
     // Retain compatibility with legacy callers until this API is removed.
     // @phpstan-ignore function.deprecated
     drupal_static_reset();

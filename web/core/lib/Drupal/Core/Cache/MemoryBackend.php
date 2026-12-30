@@ -212,7 +212,7 @@ class MemoryBackend implements CacheBackendInterface, CacheTagsInvalidatorInterf
   /**
    * Reset statically cached variables.
    *
-   * This is only used by tests.
+   * This is used by tests, and between the requests that one kernel handles.
    */
   public function reset() {
     $this->cache = [];

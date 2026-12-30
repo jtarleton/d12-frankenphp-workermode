@@ -13,11 +13,13 @@ use Drupal\Core\DependencyInjection\Compiler\DevelopmentSettingsPass;
 use Drupal\Core\DependencyInjection\Compiler\ConsoleCompilerPass;
 use Drupal\Core\Hook\HookCollectorPass;
 use Drupal\Core\Hook\HookCollectorKeyValueWritePass;
+use Drupal\Core\DependencyInjection\Compiler\KeepResetTagsPass;
 use Drupal\Core\DependencyInjection\Compiler\LoggerAwarePass;
 use Drupal\Core\DependencyInjection\Compiler\ModifyServiceDefinitionsPass;
 use Drupal\Core\DependencyInjection\Compiler\ProxyServicesPass;
 use Drupal\Core\DependencyInjection\Compiler\RegisterAccessChecksPass;
 use Drupal\Core\DependencyInjection\Compiler\RegisterEventSubscribersPass;
+use Drupal\Core\DependencyInjection\Compiler\RegisterResettableServicesPass;
 use Drupal\Core\DependencyInjection\Compiler\RegisterServicesForDestructionPass;
 use Drupal\Core\DependencyInjection\Compiler\StackedKernelPass;
 use Drupal\Core\DependencyInjection\Compiler\StackedSessionHandlerPass;
@@ -40,6 +42,7 @@ use Symfony\Component\DependencyInjection\Compiler\PassConfig;
 use Symfony\Component\DependencyInjection\Compiler\RemoveBuildParametersPass;
 use Symfony\Component\EventDispatcher\DependencyInjection\RegisterListenersPass;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Contracts\Service\ResetInterface;
 
 /**
  * ServiceProvider class for mandatory core services.
@@ -112,6 +115,11 @@ class CoreServiceProvider implements ServiceProviderInterface, ServiceModifierIn
     // Add a compiler pass for registering services needing destruction.
     $container->addCompilerPass(new RegisterServicesForDestructionPass());
 
+    // Add compiler passes for registering services needing a reset. Collect
+    // them after decorated services got their final ID.
+    $container->addCompilerPass(new KeepResetTagsPass());
+    $container->addCompilerPass(new RegisterResettableServicesPass(), PassConfig::TYPE_BEFORE_REMOVING);
+
     // Add the compiler pass that will process the tagged services.
     $container->addCompilerPass(new ListCacheBinsPass());
     $container->addCompilerPass(new CacheContextsPass());
@@ -139,6 +147,9 @@ class CoreServiceProvider implements ServiceProviderInterface, ServiceModifierIn
 
     $container->registerForAutoconfiguration(ModuleUninstallValidatorInterface::class)
       ->addTag('module_install.uninstall_validator');
+
+    $container->registerForAutoconfiguration(ResetInterface::class)
+      ->addTag(RegisterResettableServicesPass::TAG, ['method' => 'reset']);
   }
 
   /**

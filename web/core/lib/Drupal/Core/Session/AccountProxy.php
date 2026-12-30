@@ -63,12 +63,12 @@ class AccountProxy implements AccountProxyInterface, ResetInterface {
   /**
    * Resets the current user to the anonymous user.
    *
-   * A kernel that handles several requests calls this between them, because
-   * requests without authentication do not set the account. Listeners to
-   * AccountEvents::SET_USER, such as the time zone resolver, also reset their
-   * state for the anonymous user.
+   * Requests without authentication do not set an account, so without this they
+   * would run as the user of the previous request that the kernel handled.
    */
   public function reset(): void {
+    // Dispatch the event, because listeners such as the time zone resolver keep
+    // state for the account as well.
     $this->setAccount(new AnonymousUserSession());
   }
 

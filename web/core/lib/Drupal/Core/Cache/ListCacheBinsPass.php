@@ -2,6 +2,7 @@
 
 namespace Drupal\Core\Cache;
 
+use Drupal\Core\DependencyInjection\Compiler\RegisterResettableServicesPass;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Compiler\CompilerPassInterface;
 
@@ -32,6 +33,13 @@ class ListCacheBinsPass implements CompilerPassInterface {
         if (isset($attributes[0]['default_backend'])) {
           $cache_info[$section]['default_bin_backends'][$bin] = $attributes[0]['default_backend'];
         }
+        // Backends with a reset() method use it to drop data that they keep in
+        // memory, which another process may have changed since. The backend of
+        // a bin depends on the site.
+        $container->getDefinition($id)->addTag(RegisterResettableServicesPass::TAG, [
+          'method' => 'reset',
+          'on_invalid' => 'ignore',
+        ]);
       }
     }
 
