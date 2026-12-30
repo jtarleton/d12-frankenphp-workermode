@@ -1,0 +1,1046 @@
+diff --git a/core/core.api.php b/core/core.api.php
+index fdf918f3..6c065021 100644
+--- a/core/core.api.php
++++ b/core/core.api.php
+@@ -2687,6 +2687,15 @@ function hook_validation_constraint_alter(array &$definitions) {
+  *   at the end of a request to finalize operations, if this service was
+  *   instantiated. Services should implement \Drupal\Core\DestructableInterface
+  *   in this case.
++ * - kernel.reset: Indicates that a method needs to be called before the next
++ *   request, if this service was instantiated and one kernel handles several
++ *   requests, as in persistent application servers such as FrankenPHP workers.
++ *   The method must drop data that belongs to the previous request, or that
++ *   another process may have changed, and must not clear persistent caches. The
++ *   "method" attribute is the name of the method. Autoconfigured services that
++ *   implement \Symfony\Contracts\Service\ResetInterface get this tag
++ *   automatically. For the other attributes, see
++ *   \Drupal\Core\DependencyInjection\Compiler\RegisterResettableServicesPass.
+  * - context_provider: Indicates a block context provider, used for example
+  *   by block conditions. It has to implement
+  *   \Drupal\Core\Plugin\Context\ContextProviderInterface.
+diff --git a/core/core.services.yml b/core/core.services.yml
+index 51af6acc..0680bbb3 100644
+--- a/core/core.services.yml
++++ b/core/core.services.yml
+@@ -254,6 +254,8 @@ services:
+     tags:
+       - { name: cache_tags_invalidator}
+       - { name: backend_overridable }
++      # Reset this before services that compare checksums when they are reset.
++      - { name: kernel.reset, method: reset, priority: 100 }
+   Drupal\Core\Cache\CacheTagsChecksumInterface: '@cache_tags.invalidator.checksum'
+   cache_tags.preloader:
+     class: Drupal\Core\Cache\EventSubscriber\CacheTagPreloadSubscriber
+@@ -429,6 +431,8 @@ services:
+     class: Drupal\Core\Config\ConfigFactory
+     tags:
+       - { name: service_collector, tag: 'config.factory.override', call: addOverride }
++      # Another process may have changed the configuration.
++      - { name: kernel.reset, method: reset }
+     arguments: ['@config.storage', '@event_dispatcher', '@config.typed']
+   Drupal\Core\Config\ConfigFactoryInterface: '@config.factory'
+   Drupal\Core\Config\ConfigImporterFactory:
+@@ -646,6 +650,9 @@ services:
+     arguments: ['@keyvalue', '@cache.bootstrap', '@lock']
+     tags:
+       - { name: needs_destruction }
++      # Another process may have changed the state. Do not use resetCache() here,
++      # because it also deletes the shared cache item.
++      - { name: kernel.reset, method: reset }
+   Drupal\Core\State\StateInterface: '@state'
+   queue:
+     class: Drupal\Core\Queue\QueueFactory
+@@ -765,6 +772,9 @@ services:
+   entity.memory_cache:
+     class: Drupal\Core\Cache\MemoryCache\LruMemoryCache
+     arguments: ['@datetime.time', '%entity.memory_cache.slots%']
++    tags:
++      # Another process may have changed the entities.
++      - { name: kernel.reset, method: reset }
+   Drupal\Core\Cache\MemoryCache\MemoryCacheInterface:
+     alias: 'entity.memory_cache'
+     deprecated: 'The "%alias_id%" service is deprecated in drupal:11.3.0 and is removed from drupal:13.0.0. Use #Autowire to pick a specific cache bin, such as cache.memory. See https://www.drupal.org/node/3546856'
+@@ -953,6 +963,8 @@ services:
+   current_route_match:
+     class: Drupal\Core\Routing\CurrentRouteMatch
+     arguments: ['@request_stack']
++    tags:
++      - { name: kernel.reset, method: resetRouteMatch }
+   Drupal\Core\Routing\RouteMatchInterface: '@current_route_match'
+   event_dispatcher:
+     class: Symfony\Component\EventDispatcher\EventDispatcher
+@@ -1124,6 +1136,9 @@ services:
+     arguments: ['@database']
+     tags:
+       - { name: backend_overridable }
++      # Locks belong to one request. The backend only registers its shutdown
++      # function once, when it is instantiated.
++      - { name: kernel.reset, method: releaseAll }
+   lock.persistent:
+     class: Drupal\Core\Lock\PersistentDatabaseLockBackend
+     arguments: ['@database']
+@@ -1653,6 +1668,8 @@ services:
+   theme.manager:
+     class: Drupal\Core\Theme\ThemeManager
+     autowire: true
++    tags:
++      - { name: kernel.reset, method: resetActiveTheme }
+     calls:
+       - [setThemeRegistry, ['@theme.registry']]
+   Drupal\Core\Theme\ThemeManagerInterface: '@theme.manager'
+@@ -1725,6 +1742,9 @@ services:
+   current_user:
+     class: Drupal\Core\Session\AccountProxy
+     arguments: ['@event_dispatcher']
++    tags:
++      # Listeners read configuration, so reset this after the configuration.
++      - { name: kernel.reset, method: reset, priority: -100 }
+   Drupal\Core\Session\AccountInterface: '@current_user'
+   Drupal\Core\Session\AccountProxyInterface: '@current_user'
+   session_configuration:
+diff --git a/core/lib/Drupal/Core/Cache/ListCacheBinsPass.php b/core/lib/Drupal/Core/Cache/ListCacheBinsPass.php
+index 2c7f2bab..520f8a55 100644
+--- a/core/lib/Drupal/Core/Cache/ListCacheBinsPass.php
++++ b/core/lib/Drupal/Core/Cache/ListCacheBinsPass.php
+@@ -2,6 +2,7 @@
+ 
+ namespace Drupal\Core\Cache;
+ 
++use Drupal\Core\DependencyInjection\Compiler\RegisterResettableServicesPass;
+ use Symfony\Component\DependencyInjection\ContainerBuilder;
+ use Symfony\Component\DependencyInjection\Compiler\CompilerPassInterface;
+ 
+@@ -32,6 +33,13 @@ public function process(ContainerBuilder $container): void {
+         if (isset($attributes[0]['default_backend'])) {
+           $cache_info[$section]['default_bin_backends'][$bin] = $attributes[0]['default_backend'];
+         }
++        // Backends with a reset() method use it to drop data that they keep in
++        // memory, which another process may have changed since. The backend of
++        // a bin depends on the site.
++        $container->getDefinition($id)->addTag(RegisterResettableServicesPass::TAG, [
++          'method' => 'reset',
++          'on_invalid' => 'ignore',
++        ]);
+       }
+     }
+ 
+diff --git a/core/lib/Drupal/Core/Cache/MemoryBackend.php b/core/lib/Drupal/Core/Cache/MemoryBackend.php
+index 917cdc24..40f4e2f9 100644
+--- a/core/lib/Drupal/Core/Cache/MemoryBackend.php
++++ b/core/lib/Drupal/Core/Cache/MemoryBackend.php
+@@ -212,7 +212,7 @@ public function __sleep(): array {
+   /**
+    * Reset statically cached variables.
+    *
+-   * This is only used by tests.
++   * This is used by tests, and between the requests that one kernel handles.
+    */
+   public function reset() {
+     $this->cache = [];
+diff --git a/core/lib/Drupal/Core/CoreServiceProvider.php b/core/lib/Drupal/Core/CoreServiceProvider.php
+index f3111ef9..878609ee 100644
+--- a/core/lib/Drupal/Core/CoreServiceProvider.php
++++ b/core/lib/Drupal/Core/CoreServiceProvider.php
+@@ -13,11 +13,13 @@
+ use Drupal\Core\DependencyInjection\Compiler\ConsoleCompilerPass;
+ use Drupal\Core\Hook\HookCollectorPass;
+ use Drupal\Core\Hook\HookCollectorKeyValueWritePass;
++use Drupal\Core\DependencyInjection\Compiler\KeepResetTagsPass;
+ use Drupal\Core\DependencyInjection\Compiler\LoggerAwarePass;
+ use Drupal\Core\DependencyInjection\Compiler\ModifyServiceDefinitionsPass;
+ use Drupal\Core\DependencyInjection\Compiler\ProxyServicesPass;
+ use Drupal\Core\DependencyInjection\Compiler\RegisterAccessChecksPass;
+ use Drupal\Core\DependencyInjection\Compiler\RegisterEventSubscribersPass;
++use Drupal\Core\DependencyInjection\Compiler\RegisterResettableServicesPass;
+ use Drupal\Core\DependencyInjection\Compiler\RegisterServicesForDestructionPass;
+ use Drupal\Core\DependencyInjection\Compiler\StackedKernelPass;
+ use Drupal\Core\DependencyInjection\Compiler\StackedSessionHandlerPass;
+@@ -40,6 +42,7 @@
+ use Symfony\Component\DependencyInjection\Compiler\RemoveBuildParametersPass;
+ use Symfony\Component\EventDispatcher\DependencyInjection\RegisterListenersPass;
+ use Symfony\Component\EventDispatcher\EventSubscriberInterface;
++use Symfony\Contracts\Service\ResetInterface;
+ 
+ /**
+  * ServiceProvider class for mandatory core services.
+@@ -112,6 +115,11 @@ public function register(ContainerBuilder $container) {
+     // Add a compiler pass for registering services needing destruction.
+     $container->addCompilerPass(new RegisterServicesForDestructionPass());
+ 
++    // Add compiler passes for registering services needing a reset. Collect
++    // them after decorated services got their final ID.
++    $container->addCompilerPass(new KeepResetTagsPass());
++    $container->addCompilerPass(new RegisterResettableServicesPass(), PassConfig::TYPE_BEFORE_REMOVING);
++
+     // Add the compiler pass that will process the tagged services.
+     $container->addCompilerPass(new ListCacheBinsPass());
+     $container->addCompilerPass(new CacheContextsPass());
+@@ -139,6 +147,9 @@ public function register(ContainerBuilder $container) {
+ 
+     $container->registerForAutoconfiguration(ModuleUninstallValidatorInterface::class)
+       ->addTag('module_install.uninstall_validator');
++
++    $container->registerForAutoconfiguration(ResetInterface::class)
++      ->addTag(RegisterResettableServicesPass::TAG, ['method' => 'reset']);
+   }
+ 
+   /**
+diff --git a/core/lib/Drupal/Core/DependencyInjection/Compiler/KeepResetTagsPass.php b/core/lib/Drupal/Core/DependencyInjection/Compiler/KeepResetTagsPass.php
+new file mode 100644
+index 00000000..f3810f1f
+--- /dev/null
++++ b/core/lib/Drupal/Core/DependencyInjection/Compiler/KeepResetTagsPass.php
+@@ -0,0 +1,43 @@
++<?php
++
++declare(strict_types=1);
++
++namespace Drupal\Core\DependencyInjection\Compiler;
++
++use Symfony\Component\DependencyInjection\Compiler\CompilerPassInterface;
++use Symfony\Component\DependencyInjection\ContainerBuilder;
++
++/**
++ * Keeps "kernel.reset" tags on the service that declared them.
++ *
++ * When a service is decorated, Symfony moves its tags to the decorator, except
++ * for tags that describe the behavior of the class. The reset method belongs to
++ * the decorated class: the decorator usually does not have it.
++ *
++ * This must run after
++ * \Symfony\Component\DependencyInjection\Compiler\ResolveInstanceofConditionalsPass,
++ * which removes the parameter, and before
++ * \Symfony\Component\DependencyInjection\Compiler\DecoratorServicePass, which
++ * reads it.
++ *
++ * @see \Drupal\Core\DependencyInjection\Compiler\RegisterResettableServicesPass
++ */
++class KeepResetTagsPass implements CompilerPassInterface {
++
++  /**
++   * {@inheritdoc}
++   */
++  public function process(ContainerBuilder $container): void {
++    // Setting the parameter replaces the default list of DecoratorServicePass,
++    // so repeat that list here.
++    $container->setParameter('container.behavior_describing_tags', [
++      'proxy',
++      'container.do_not_inline',
++      'container.service_locator',
++      'container.service_subscriber',
++      'container.service_subscriber.locator',
++      RegisterResettableServicesPass::TAG,
++    ]);
++  }
++
++}
+diff --git a/core/lib/Drupal/Core/DependencyInjection/Compiler/RegisterResettableServicesPass.php b/core/lib/Drupal/Core/DependencyInjection/Compiler/RegisterResettableServicesPass.php
+new file mode 100644
+index 00000000..8c46bd60
+--- /dev/null
++++ b/core/lib/Drupal/Core/DependencyInjection/Compiler/RegisterResettableServicesPass.php
+@@ -0,0 +1,72 @@
++<?php
++
++declare(strict_types=1);
++
++namespace Drupal\Core\DependencyInjection\Compiler;
++
++use Symfony\Component\DependencyInjection\Compiler\CompilerPassInterface;
++use Symfony\Component\DependencyInjection\ContainerBuilder;
++use Symfony\Component\DependencyInjection\Exception\InvalidArgumentException;
++
++/**
++ * Adds services to the "kernel.resettable_services" container parameter.
++ *
++ * Services are collected by the "kernel.reset" tag, which has these attributes:
++ * - method: The method to call, without arguments. Required.
++ * - on_invalid: (optional) Set to "ignore" to skip the call if the service does
++ *   not have the method, for services whose class depends on the site.
++ * - priority: (optional) Services with a higher priority are reset first.
++ *   Defaults to 0. Services with the same priority are reset in the order in
++ *   which they are defined.
++ *
++ * A service can have several tags to call several methods. The first priority
++ * that is set applies to the service.
++ *
++ * The tag and its "method" and "on_invalid" attributes are the same as in
++ * Symfony, so that services of Symfony components and bundles work unchanged.
++ * Symfony's own pass is not used because it depends on references to services
++ * that are already initialized, which Drupal's container does not support, and
++ * because it does not support priorities.
++ *
++ * @see \Drupal\Core\DrupalKernel::handle()
++ * @see \Symfony\Component\DependencyInjection\Compiler\ResettableServicePass
++ */
++class RegisterResettableServicesPass implements CompilerPassInterface {
++
++  /**
++   * The name of the service tag.
++   */
++  public const string TAG = 'kernel.reset';
++
++  /**
++   * {@inheritdoc}
++   */
++  public function process(ContainerBuilder $container): void {
++    $container->getParameterBag()->remove('container.behavior_describing_tags');
++
++    $methods = $priorities = [];
++    foreach ($container->findTaggedServiceIds(self::TAG, TRUE) as $id => $tags) {
++      $definition = $container->getDefinition($id);
++      if (!$definition->isShared()) {
++        // The container does not keep track of instances that are not shared.
++        $container->log($this, sprintf('Ignored the "%s" tag of service "%s" because the service is not shared.', self::TAG, $id));
++        continue;
++      }
++      foreach ($tags as $attributes) {
++        if (!isset($attributes['method'])) {
++          throw new InvalidArgumentException(sprintf('The "%s" tag of service "%s" requires the "method" attribute.', self::TAG, $id));
++        }
++        $methods[$id][$attributes['method']] = ($attributes['on_invalid'] ?? NULL) === 'ignore';
++        $priorities[$id] ??= $attributes['priority'] ?? NULL;
++      }
++      // The kernel looks up initialized services by ID, which is not possible
++      // for private services.
++      $definition->setPublic(TRUE);
++    }
++    // Sorting is stable, so services with the same priority keep their order.
++    uksort($methods, static fn (string $a, string $b): int => ($priorities[$b] ?? 0) <=> ($priorities[$a] ?? 0));
++
++    $container->setParameter('kernel.resettable_services', $methods);
++  }
++
++}
+diff --git a/core/lib/Drupal/Core/DrupalKernel.php b/core/lib/Drupal/Core/DrupalKernel.php
+index 4f67a44f..38124451 100644
+--- a/core/lib/Drupal/Core/DrupalKernel.php
++++ b/core/lib/Drupal/Core/DrupalKernel.php
+@@ -141,6 +141,16 @@ class DrupalKernel implements DrupalKernelInterface, TerminableInterface {
+    */
+   protected $prepared = FALSE;
+ 
++  /**
++   * Whether services must be reset before the next main request.
++   */
++  private bool $resetServices = FALSE;
++
++  /**
++   * The number of requests that are being handled, including nested requests.
++   */
++  private int $handlingRequests = 0;
++
+   /**
+    * Holds the list of enabled modules.
+    *
+@@ -538,6 +548,7 @@ public function shutdown() {
+     $this->moduleData = [];
+     $this->themeList = NULL;
+     $this->themeExtensions = [];
++    $this->resetServices = FALSE;
+   }
+ 
+   /**
+@@ -731,7 +742,20 @@ public function handle(Request $request, $type = self::MAIN_REQUEST, $catch = TR
+         $this->initializeSettings($request);
+         $this->boot();
+       }
+-      $response = $this->getHttpKernel()->handle($request, $type, $catch);
++      elseif ($type === self::MAIN_REQUEST && $this->resetServices && $this->handlingRequests === 0) {
++        $this->resetServices();
++      }
++      $this->handlingRequests++;
++      // Set this before the request is handled: a persistent application server
++      // may continue with the next request after an exception, without calling
++      // ::terminate().
++      $this->resetServices = TRUE;
++      try {
++        $response = $this->getHttpKernel()->handle($request, $type, $catch);
++      }
++      finally {
++        $this->handlingRequests--;
++      }
+     }
+     catch (\Exception $e) {
+       if ($catch === FALSE) {
+@@ -747,6 +771,53 @@ public function handle(Request $request, $type = self::MAIN_REQUEST, $catch = TR
+     return $response;
+   }
+ 
++  /**
++   * Resets the state of services that a previous request instantiated.
++   *
++   * A persistent application server handles many requests with one kernel and
++   * one container. Services keep their instance, so that services which depend
++   * on them keep a valid reference, but services with the "kernel.reset" tag
++   * are told to drop the state of the previous request.
++   *
++   * @throws \Throwable
++   *   The first exception that a reset method threw, after all methods were
++   *   called. The next request must not be handled in that case, because it
++   *   could use data of the previous request.
++   *
++   * @see \Drupal\Core\DependencyInjection\Compiler\RegisterResettableServicesPass
++   */
++  private function resetServices(): void {
++    // The previous request is still on the stack if it was not terminated.
++    if ($this->prepared) {
++      $this->prepared = FALSE;
++      $this->container->get('request_stack')->pop();
++    }
++
++    $exception = NULL;
++    foreach ($this->container->getParameter('kernel.resettable_services') as $id => $methods) {
++      if (!$this->container->initialized($id)) {
++        continue;
++      }
++      $service = $this->container->get($id);
++      foreach ($methods as $method => $optional) {
++        if ($optional && !method_exists($service, $method)) {
++          continue;
++        }
++        try {
++          $service->$method();
++        }
++        catch (\Throwable $e) {
++          // A failure must not prevent that other services are reset.
++          $exception ??= $e;
++        }
++      }
++    }
++    if ($exception) {
++      throw $exception;
++    }
++    $this->resetServices = FALSE;
++  }
++
+   /**
+    * Converts an exception into a response.
+    *
+diff --git a/core/lib/Drupal/Core/Session/AccountProxy.php b/core/lib/Drupal/Core/Session/AccountProxy.php
+index 4245ebf1..44f8a2db 100644
+--- a/core/lib/Drupal/Core/Session/AccountProxy.php
++++ b/core/lib/Drupal/Core/Session/AccountProxy.php
+@@ -4,6 +4,7 @@
+ 
+ use Drupal\Core\DependencyInjection\DependencySerializationTrait;
+ use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
++use Symfony\Contracts\Service\ResetInterface;
+ 
+ /**
+  * A proxied implementation of AccountInterface.
+@@ -16,7 +17,7 @@
+  * allows legacy code to change the current user where the user cannot be
+  * directly injected into dependent code.
+  */
+-class AccountProxy implements AccountProxyInterface {
++class AccountProxy implements AccountProxyInterface, ResetInterface {
+ 
+   use DependencySerializationTrait;
+ 
+@@ -59,6 +60,18 @@ public function setAccount(AccountInterface $account) {
+     $this->eventDispatcher->dispatch(new AccountSetEvent($account), AccountEvents::SET_USER);
+   }
+ 
++  /**
++   * Resets the current user to the anonymous user.
++   *
++   * Requests without authentication do not set an account, so without this they
++   * would run as the user of the previous request that the kernel handled.
++   */
++  public function reset(): void {
++    // Dispatch the event, because listeners such as the time zone resolver keep
++    // state for the account as well.
++    $this->setAccount(new AnonymousUserSession());
++  }
++
+   /**
+    * {@inheritdoc}
+    */
+diff --git a/core/tests/Drupal/KernelTests/Core/DrupalKernel/ServiceResetTest.php b/core/tests/Drupal/KernelTests/Core/DrupalKernel/ServiceResetTest.php
+new file mode 100644
+index 00000000..b1ce6991
+--- /dev/null
++++ b/core/tests/Drupal/KernelTests/Core/DrupalKernel/ServiceResetTest.php
+@@ -0,0 +1,138 @@
++<?php
++
++declare(strict_types=1);
++
++namespace Drupal\KernelTests\Core\DrupalKernel;
++
++use Drupal\Core\DependencyInjection\ContainerBuilder;
++use Drupal\Core\DrupalKernel;
++use Drupal\Core\Session\UserSession;
++use Drupal\KernelTests\KernelTestBase;
++use Drupal\TestTools\Attribute\ShareEnvironment;
++use PHPUnit\Framework\Attributes\Group;
++use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
++use Symfony\Component\DependencyInjection\Reference;
++use Symfony\Component\HttpFoundation\Request;
++
++/**
++ * Tests that core services are reset between requests handled by one kernel.
++ */
++#[Group('DrupalKernel')]
++#[RunTestsInSeparateProcesses]
++#[ShareEnvironment(FALSE)]
++class ServiceResetTest extends KernelTestBase {
++
++  /**
++   * {@inheritdoc}
++   */
++  protected static $modules = ['system', 'user', 'path_alias'];
++
++  /**
++   * {@inheritdoc}
++   */
++  protected function setUp(): void {
++    parent::setUp();
++    // Do not let the kernel replace the error handler of PHPUnit.
++    (new \ReflectionProperty(DrupalKernel::class, 'isEnvironmentInitialized'))->setValue(NULL, TRUE);
++    $this->installEntitySchema('path_alias');
++  }
++
++  /**
++   * {@inheritdoc}
++   */
++  public function register(ContainerBuilder $container): void {
++    parent::register($container);
++    // Kernel tests use memory backends, which do not keep items when reset.
++    $container->getDefinition('cache.bootstrap')
++      ->setFactory([new Reference('cache.backend.database'), 'get']);
++  }
++
++  /**
++   * Tests that the state of one request does not reach the next one.
++   */
++  public function testReset(): void {
++    $this->installConfig(['system']);
++    $kernel = $this->container->get('kernel');
++    $this->assertInstanceOf(DrupalKernel::class, $kernel);
++    $handle = function () use ($kernel): void {
++      $request = Request::create('/user/login');
++      $kernel->terminate($request, $kernel->handle($request));
++    };
++    $handle();
++
++    $current_user = $this->container->get('current_user');
++    $current_user->setAccount(new UserSession(['uid' => 2]));
++
++    $theme_manager = $this->container->get('theme.manager');
++    $theme_manager->getActiveTheme();
++    $active_theme = new \ReflectionProperty($theme_manager, 'activeTheme');
++    $this->assertNotNull($active_theme->getValue($theme_manager));
++
++    $state = $this->container->get('state');
++    $state->set('reset_test', 'old');
++    $this->container->get('cache.memory')->set('reset_test', 'old');
++    $this->assertTrue($this->container->get('lock')->acquire('reset_test'));
++    $config_factory = $this->container->get('config.factory');
++    $this->assertSame('', $config_factory->get('system.site')->get('name'));
++
++    // Change state and configuration like another process does, without the
++    // services that this kernel uses.
++    $this->container->get('keyvalue')->get('state')->set('reset_test', 'new');
++    $this->container->get('cache.bootstrap')->delete('state');
++    $data = $this->container->get('config.storage')->read('system.site');
++    $this->container->get('config.storage')->write('system.site', ['name' => 'New'] + $data);
++    $this->assertSame('old', $state->get('reset_test'));
++    $this->assertSame('', $config_factory->get('system.site')->get('name'));
++
++    $container = $this->container;
++    $handle();
++
++    // The services are the same instances, without the old data.
++    $this->assertSame($container, $kernel->getContainer());
++    $this->assertSame($current_user, $container->get('current_user'));
++    $this->assertTrue($current_user->isAnonymous());
++    $this->assertSame($state, $container->get('state'));
++    $this->assertSame('new', $state->get('reset_test'));
++    $this->assertSame('New', $config_factory->get('system.site')->get('name'));
++    $this->assertFalse($container->get('cache.memory')->get('reset_test'));
++    $this->assertTrue($container->get('lock')->lockMayBeAvailable('reset_test'));
++  }
++
++  /**
++   * Tests that resetting services does not delete shared cache items.
++   */
++  public function testSharedCache(): void {
++    $kernel = $this->container->get('kernel');
++    $this->assertInstanceOf(DrupalKernel::class, $kernel);
++    $kernel->handle(Request::create('/user/login'));
++    $this->container->get('state');
++    $cache = $this->container->get('cache.bootstrap');
++    $cache->set('state', ['reset_test' => 'cached']);
++    $checksum = $this->container->get('cache_tags.invalidator.checksum');
++    $before = $checksum->getCurrentChecksum(['routes', 'config:system.site']);
++
++    (new \ReflectionMethod($kernel, 'resetServices'))->invoke($kernel);
++
++    $this->assertSame(['reset_test' => 'cached'], $this->container->get('cache.bootstrap')->get('state')->data ?? NULL);
++    $this->assertSame($before, $checksum->getCurrentChecksum(['routes', 'config:system.site']));
++  }
++
++  /**
++   * Tests that all registered reset methods exist and can be called.
++   */
++  public function testRegisteredMethods(): void {
++    $services = $this->container->getParameter('kernel.resettable_services');
++    // Services that other services depend on when they are reset go first.
++    $this->assertSame('cache_tags.invalidator.checksum', array_key_first($services));
++    $this->assertSame('current_user', array_key_last($services));
++    foreach ($services as $id => $methods) {
++      $service = $this->container->get($id);
++      foreach ($methods as $method => $optional) {
++        if (!$optional || method_exists($service, $method)) {
++          $this->assertSame(0, (new \ReflectionMethod($service, $method))->getNumberOfRequiredParameters(), "$id::$method()");
++        }
++      }
++    }
++  }
++
++}
+diff --git a/core/tests/Drupal/Tests/Core/DependencyInjection/Compiler/RegisterResettableServicesPassTest.php b/core/tests/Drupal/Tests/Core/DependencyInjection/Compiler/RegisterResettableServicesPassTest.php
+new file mode 100644
+index 00000000..91193123
+--- /dev/null
++++ b/core/tests/Drupal/Tests/Core/DependencyInjection/Compiler/RegisterResettableServicesPassTest.php
+@@ -0,0 +1,174 @@
++<?php
++
++declare(strict_types=1);
++
++namespace Drupal\Tests\Core\DependencyInjection\Compiler;
++
++use Drupal\Component\DependencyInjection\Container;
++use Drupal\Component\DependencyInjection\Dumper\OptimizedPhpArrayDumper;
++use Drupal\Core\DependencyInjection\Compiler\KeepResetTagsPass;
++use Drupal\Core\DependencyInjection\Compiler\RegisterResettableServicesPass;
++use Drupal\Tests\UnitTestCase;
++use PHPUnit\Framework\Attributes\CoversClass;
++use PHPUnit\Framework\Attributes\Group;
++use Symfony\Component\DependencyInjection\Compiler\PassConfig;
++use Symfony\Component\DependencyInjection\ContainerBuilder;
++use Symfony\Component\DependencyInjection\Exception\InvalidArgumentException;
++use Symfony\Component\DependencyInjection\Reference;
++use Symfony\Contracts\Service\ResetInterface;
++
++/**
++ * Tests the collection of services that are reset between requests.
++ */
++#[CoversClass(RegisterResettableServicesPass::class)]
++#[CoversClass(KeepResetTagsPass::class)]
++#[Group('DependencyInjection')]
++class RegisterResettableServicesPassTest extends UnitTestCase {
++
++  /**
++   * Tests the order of services, and the methods of each service.
++   */
++  public function testMethodsAndOrder(): void {
++    $container = $this->createContainer();
++    $container->register('untagged', TestResettable::class)->setPublic(TRUE);
++    $container->register('last', TestResettable::class)
++      ->addTag('kernel.reset', ['method' => 'reset', 'priority' => -10]);
++    $container->register('second', TestResettable::class)
++      ->addTag('kernel.reset', ['method' => 'reset'])
++      ->addTag('kernel.reset', ['method' => 'other', 'on_invalid' => 'ignore']);
++    $container->register('third', TestResettable::class)
++      ->addTag('kernel.reset', ['method' => 'reset']);
++    $container->register('first', TestResettable::class)
++      ->addTag('kernel.reset', ['method' => 'reset', 'priority' => 10]);
++    $container->compile();
++
++    $this->assertSame([
++      'first' => ['reset' => FALSE],
++      'second' => ['reset' => FALSE, 'other' => TRUE],
++      'third' => ['reset' => FALSE],
++      'last' => ['reset' => FALSE],
++    ], $container->getParameter('kernel.resettable_services'));
++  }
++
++  /**
++   * Tests that a priority applies to services that are also autoconfigured.
++   */
++  public function testAutoconfiguration(): void {
++    $container = $this->createContainer();
++    $container->registerForAutoconfiguration(ResetInterface::class)
++      ->addTag('kernel.reset', ['method' => 'reset']);
++    $container->register('explicit', TestResettable::class)
++      ->setAutoconfigured(TRUE)
++      ->addTag('kernel.reset', ['method' => 'reset', 'priority' => -10]);
++    $container->register('autoconfigured', TestResettable::class)
++      ->setAutoconfigured(TRUE);
++    $container->compile();
++
++    $this->assertSame([
++      'autoconfigured' => ['reset' => FALSE],
++      'explicit' => ['reset' => FALSE],
++    ], $container->getParameter('kernel.resettable_services'));
++  }
++
++  /**
++   * Tests that a decorated service is reset instead of its decorator.
++   */
++  public function testDecoratedService(): void {
++    $container = $this->createContainer();
++    $container->register('service', TestResettable::class)
++      ->setPublic(TRUE)
++      ->addTag('kernel.reset', ['method' => 'reset'])
++      ->addTag('other_tag');
++    $container->register('decorator', TestDecorator::class)
++      ->setDecoratedService('service')
++      ->addArgument(new Reference('decorator.inner'));
++    $container->compile();
++
++    $this->assertSame(['decorator.inner' => ['reset' => FALSE]], $container->getParameter('kernel.resettable_services'));
++    // Other tags still move to the decorator, which now has the original ID.
++    $this->assertSame(['service'], array_keys($container->findTaggedServiceIds('other_tag')));
++    $this->assertFalse($container->hasParameter('container.behavior_describing_tags'));
++
++    // The kernel can find the instance that the decorator uses.
++    $dumped = new Container((new OptimizedPhpArrayDumper($container))->getArray());
++    $this->assertFalse($dumped->initialized('decorator.inner'));
++    $decorator = $dumped->get('service');
++    $this->assertInstanceOf(TestDecorator::class, $decorator);
++    $this->assertTrue($dumped->initialized('decorator.inner'));
++    $this->assertSame($decorator->inner, $dumped->get('decorator.inner'));
++  }
++
++  /**
++   * Tests that the kernel can find the instance of a private service.
++   */
++  public function testPrivateService(): void {
++    $container = $this->createContainer();
++    $container->register('private', TestResettable::class)
++      ->setPublic(FALSE)
++      ->addTag('kernel.reset', ['method' => 'reset']);
++    $container->register('public', TestDecorator::class)
++      ->setPublic(TRUE)
++      ->addArgument(new Reference('private'));
++    $container->compile();
++
++    $dumped = new Container((new OptimizedPhpArrayDumper($container))->getArray());
++    $this->assertSame($dumped->get('public')->inner, $dumped->get('private'));
++  }
++
++  /**
++   * Tests that services which are not shared are ignored.
++   */
++  public function testNotShared(): void {
++    $container = $this->createContainer();
++    $container->register('service', TestResettable::class)
++      ->setShared(FALSE)
++      ->addTag('kernel.reset', ['method' => 'reset']);
++    $container->compile();
++    $this->assertSame([], $container->getParameter('kernel.resettable_services'));
++  }
++
++  /**
++   * Tests that the method is required.
++   */
++  public function testMissingMethod(): void {
++    $container = $this->createContainer();
++    $container->register('service', TestResettable::class)->addTag('kernel.reset');
++    $this->expectException(InvalidArgumentException::class);
++    $this->expectExceptionMessage('The "kernel.reset" tag of service "service" requires the "method" attribute.');
++    $container->compile();
++  }
++
++  /**
++   * Creates a container with the compiler passes, as registered by core.
++   *
++   * @see \Drupal\Core\CoreServiceProvider::register()
++   */
++  protected function createContainer(): ContainerBuilder {
++    $container = new ContainerBuilder();
++    $container->addCompilerPass(new KeepResetTagsPass());
++    $container->addCompilerPass(new RegisterResettableServicesPass(), PassConfig::TYPE_BEFORE_REMOVING);
++    return $container;
++  }
++
++}
++
++/**
++ * A service with a reset method.
++ */
++class TestResettable implements ResetInterface {
++
++  /**
++   * {@inheritdoc}
++   */
++  public function reset(): void {}
++
++}
++
++/**
++ * A service that uses another service, and has no reset method.
++ */
++class TestDecorator {
++
++  public function __construct(public readonly object $inner) {}
++
++}
+diff --git a/core/tests/Drupal/Tests/Core/DrupalKernel/DrupalKernelResetServicesTest.php b/core/tests/Drupal/Tests/Core/DrupalKernel/DrupalKernelResetServicesTest.php
+new file mode 100644
+index 00000000..a8b783cf
+--- /dev/null
++++ b/core/tests/Drupal/Tests/Core/DrupalKernel/DrupalKernelResetServicesTest.php
+@@ -0,0 +1,222 @@
++<?php
++
++declare(strict_types=1);
++
++namespace Drupal\Tests\Core\DrupalKernel;
++
++use Composer\Autoload\ClassLoader;
++use Drupal\Component\DependencyInjection\Container;
++use Drupal\Core\DrupalKernel;
++use Drupal\Tests\UnitTestCase;
++use PHPUnit\Framework\Attributes\CoversClass;
++use PHPUnit\Framework\Attributes\Group;
++use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
++use Symfony\Component\HttpFoundation\Request;
++use Symfony\Component\HttpFoundation\RequestStack;
++use Symfony\Component\HttpFoundation\Response;
++use Symfony\Component\HttpKernel\HttpKernelInterface;
++use Symfony\Component\HttpKernel\TerminableInterface;
++
++/**
++ * Tests that a kernel resets services between the requests that it handles.
++ */
++#[CoversClass(DrupalKernel::class)]
++#[Group('DrupalKernel')]
++#[RunTestsInSeparateProcesses]
++class DrupalKernelResetServicesTest extends UnitTestCase {
++
++  /**
++   * The names of the services that were reset, in order.
++   *
++   * @var string[]
++   */
++  protected array $calls = [];
++
++  /**
++   * The container of the kernel.
++   */
++  protected Container $container;
++
++  /**
++   * The kernel.
++   */
++  protected DrupalKernel $kernel;
++
++  /**
++   * Handles a request in place of the HTTP kernel.
++   */
++  protected ?\Closure $handler = NULL;
++
++  /**
++   * {@inheritdoc}
++   */
++  protected function setUp(): void {
++    parent::setUp();
++    $this->container = new Container([
++      'machine_format' => TRUE,
++      'parameters' => [
++        'kernel.destructable_services' => [],
++        'kernel.resettable_services' => [
++          'first' => ['reset' => FALSE],
++          'unused' => ['reset' => FALSE],
++          'optional' => ['doesNotExist' => TRUE, 'reset' => TRUE],
++          'last' => ['reset' => FALSE],
++        ],
++      ],
++      'services' => [],
++    ]);
++    foreach (['first', 'optional', 'last'] as $id) {
++      $this->container->set($id, $this->createService($id));
++    }
++    $this->container->set('request_stack', new RequestStack());
++    $this->container->set('http_kernel', new class(fn (Request $request): Response => $this->handler ? ($this->handler)($request) : new Response()) implements HttpKernelInterface, TerminableInterface {
++
++      public function __construct(private readonly \Closure $handler) {}
++
++      /**
++       * {@inheritdoc}
++       */
++      public function handle(Request $request, int $type = self::MAIN_REQUEST, bool $catch = TRUE): Response {
++        return ($this->handler)($request);
++      }
++
++      /**
++       * {@inheritdoc}
++       */
++      public function terminate(Request $request, Response $response): void {}
++
++    });
++
++    $this->kernel = new DrupalKernel('test', new ClassLoader());
++    // Do not let the kernel replace the error handler of PHPUnit.
++    $this->setKernelProperty('isEnvironmentInitialized', TRUE);
++    $this->setKernelProperty('container', $this->container);
++    $this->setKernelProperty('booted', TRUE);
++  }
++
++  /**
++   * Tests that services are reset before each request after the first.
++   */
++  public function testResetBetweenRequests(): void {
++    $this->handler = function (): Response {
++      $this->calls[] = 'handle';
++      return new Response();
++    };
++    $request = new Request();
++    $response = $this->kernel->handle($request);
++    $this->assertSame(['handle'], $this->calls);
++    // A subrequest belongs to the main request that was not terminated yet.
++    $this->kernel->handle(new Request(), HttpKernelInterface::SUB_REQUEST);
++    $this->assertSame(['handle', 'handle'], $this->calls);
++    $this->calls = [];
++    // Services are not reset at the end of a request, because other code can
++    // still use them.
++    $this->kernel->terminate($request, $response);
++    $this->assertSame([], $this->calls);
++
++    $this->kernel->handle(new Request());
++    $this->assertSame(['first', 'optional', 'last', 'handle'], $this->calls);
++    // Resetting must not instantiate services.
++    $this->assertFalse($this->container->initialized('unused'));
++  }
++
++  /**
++   * Tests that nested requests do not reset the state of the outer request.
++   */
++  public function testNestedRequest(): void {
++    $this->handler = function (Request $request): Response {
++      if (!$request->attributes->has('nested')) {
++        $this->kernel->handle(new Request(attributes: ['nested' => TRUE]));
++        $this->kernel->handle(new Request(attributes: ['nested' => TRUE]), HttpKernelInterface::SUB_REQUEST);
++      }
++      return new Response();
++    };
++    $this->kernel->handle(new Request());
++    $this->assertSame([], $this->calls);
++  }
++
++  /**
++   * Tests a reset after an exception that prevented termination.
++   */
++  public function testResetWithoutTermination(): void {
++    $request_stack = $this->container->get('request_stack');
++    $this->handler = function (Request $request) use ($request_stack): Response {
++      // DrupalKernel::preHandle() does this.
++      $request_stack->push($request);
++      $this->setKernelProperty('prepared', TRUE);
++      throw new \Error('Failed request.');
++    };
++    try {
++      $this->kernel->handle(new Request());
++      $this->fail('The error was not thrown.');
++    }
++    catch (\Error $e) {
++      $this->assertSame('Failed request.', $e->getMessage());
++    }
++
++    $this->handler = function () use ($request_stack): Response {
++      $this->assertNull($request_stack->getMainRequest());
++      return new Response();
++    };
++    $this->kernel->handle(new Request());
++    $this->assertSame(['first', 'optional', 'last'], $this->calls);
++  }
++
++  /**
++   * Tests that a request is not handled if a service could not be reset.
++   */
++  public function testFailingReset(): void {
++    $this->kernel->handle(new Request());
++
++    $this->container->set('first', $this->createService('first', new \Error('Failed reset.')));
++    $this->handler = fn (): Response => $this->fail('The request must not be handled.');
++    // The kernel keeps failing until all services are reset.
++    for ($i = 0; $i < 2; $i++) {
++      $this->calls = [];
++      try {
++        $this->kernel->handle(new Request());
++        $this->fail('The error was not thrown.');
++      }
++      catch (\Error $e) {
++        $this->assertSame('Failed reset.', $e->getMessage());
++      }
++      // The other services are reset regardless.
++      $this->assertSame(['first', 'optional', 'last'], $this->calls);
++    }
++
++    $this->container->set('first', $this->createService('first'));
++    $this->handler = NULL;
++    $this->assertSame(200, $this->kernel->handle(new Request())->getStatusCode());
++  }
++
++  /**
++   * Creates a service that records when it is reset.
++   */
++  protected function createService(string $id, ?\Throwable $exception = NULL): object {
++    return new class(function () use ($id, $exception): void {
++      $this->calls[] = $id;
++      if ($exception) {
++        throw $exception;
++      }
++    }) {
++
++      public function __construct(private readonly \Closure $callback) {}
++
++      /**
++       * Resets the service.
++       */
++      public function reset(): void {
++        ($this->callback)();
++      }
++
++    };
++  }
++
++  /**
++   * Sets a protected property of the kernel.
++   */
++  protected function setKernelProperty(string $name, mixed $value): void {
++    (new \ReflectionProperty(DrupalKernel::class, $name))->setValue($this->kernel, $value);
++  }
++
++}
+diff --git a/core/tests/Drupal/Tests/Core/Session/AccountProxyTest.php b/core/tests/Drupal/Tests/Core/Session/AccountProxyTest.php
+index 22549fc9..6f9e3bd8 100644
+--- a/core/tests/Drupal/Tests/Core/Session/AccountProxyTest.php
++++ b/core/tests/Drupal/Tests/Core/Session/AccountProxyTest.php
+@@ -6,6 +6,7 @@
+ 
+ use Drupal\Core\Session\AccountInterface;
+ use Drupal\Core\Session\AccountProxy;
++use Drupal\Core\Session\AccountSetEvent;
+ use Drupal\Core\Session\UserSession;
+ use Drupal\Tests\UnitTestCase;
+ use Drupal\user\RoleInterface;
+@@ -74,4 +75,22 @@ public function testHasRole(): void {
+     $this->assertTrue($account_proxy->hasRole(RoleInterface::AUTHENTICATED_ID));
+   }
+ 
++  /**
++   * Tests that a reset sets the anonymous user and notifies listeners.
++   */
++  public function testReset(): void {
++    $account_ids = [];
++    $dispatcher = $this->createStub(EventDispatcherInterface::class);
++    $dispatcher->method('dispatch')->willReturnCallback(function (AccountSetEvent $event) use (&$account_ids): object {
++      $account_ids[] = $event->getAccount()->id();
++      return $event;
++    });
++    $account_proxy = new AccountProxy($dispatcher);
++    $account_proxy->setAccount(new UserSession(['uid' => 2]));
++    $account_proxy->reset();
++    $this->assertTrue($account_proxy->isAnonymous());
++    $this->assertSame(0, $account_proxy->id());
++    $this->assertSame([2, 0], $account_ids);
++  }
++
+ }
