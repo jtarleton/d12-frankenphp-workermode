@@ -25,13 +25,6 @@ class PageCache implements HttpKernelInterface {
   const HEADER = 'X-Drupal-Cache';
 
   /**
-   * The cache ID for the (master) request.
-   *
-   * @var string
-   */
-  protected $cid;
-
-  /**
    * Constructs a PageCache object.
    *
    * @param \Closure $httpKernel
@@ -104,13 +97,19 @@ class PageCache implements HttpKernelInterface {
    *   A response object.
    */
   protected function lookup(Request $request, $type = self::MAIN_REQUEST, $catch = TRUE) {
-    if ($response = $this->get($request)) {
+    // Determine the cache ID once, before the request is handled, and use it
+    // for both reading and writing. Handling the request can change it. For
+    // example, the request format might be NULL during cache lookup and then
+    // set during routing. Writing must key on NULL in that case, since that
+    // will be the value during lookups for subsequent requests.
+    $cid = $this->getCacheId($request);
+    if ($response = $this->get($cid)) {
       $response->headers->set(static::HEADER, 'HIT');
       // Send the time of this request, not the time the response was cached.
       $response->setDate(\DateTimeImmutable::createFromTimestamp($request->server->get('REQUEST_TIME')));
     }
     else {
-      $response = $this->fetch($request, $type, $catch);
+      $response = $this->fetch($cid, $request, $type, $catch);
     }
 
     // Only allow caching in the browser and prevent that the response is stored
@@ -158,6 +157,8 @@ class PageCache implements HttpKernelInterface {
   /**
    * Fetches a response from the backend and stores it in the cache.
    *
+   * @param string $cid
+   *   The page cache ID.
    * @param \Symfony\Component\HttpFoundation\Request $request
    *   A request object.
    * @param int $type
@@ -171,13 +172,13 @@ class PageCache implements HttpKernelInterface {
    *
    * @see drupal_page_header()
    */
-  protected function fetch(Request $request, $type = self::MAIN_REQUEST, $catch = TRUE) {
+  protected function fetch(string $cid, Request $request, $type = self::MAIN_REQUEST, $catch = TRUE) {
     /** @var \Symfony\Component\HttpFoundation\Response $response */
     $response = ($this->httpKernel)()->handle($request, $type, $catch);
 
     // Only set the 'X-Drupal-Cache' header if caching is allowed for this
     // response.
-    if ($this->storeResponse($request, $response)) {
+    if ($this->storeResponse($cid, $request, $response)) {
       $response->headers->set(static::HEADER, 'MISS');
     }
 
@@ -187,6 +188,8 @@ class PageCache implements HttpKernelInterface {
   /**
    * Stores a response in the page cache.
    *
+   * @param string $cid
+   *   The page cache ID.
    * @param \Symfony\Component\HttpFoundation\Request $request
    *   A request object.
    * @param \Symfony\Component\HttpFoundation\Response $response
@@ -195,7 +198,7 @@ class PageCache implements HttpKernelInterface {
    * @return bool
    *   TRUE if the response has been stored successfully, FALSE otherwise.
    */
-  protected function storeResponse(Request $request, Response $response) {
+  protected function storeResponse(string $cid, Request $request, Response $response) {
     // Drupal's primary cache invalidation architecture is cache tags: any
     // response that varies by a configuration value or data in a content
     // entity should have cache tags, to allow for instant cache invalidation
@@ -267,7 +270,7 @@ class PageCache implements HttpKernelInterface {
 
     if ($expire === Cache::PERMANENT || $expire > $request_time) {
       $tags = $response->getCacheableMetadata()->getCacheTags();
-      $this->set($request, $response, $expire, $tags);
+      $this->set($cid, $response, $expire, $tags);
     }
 
     return TRUE;
@@ -276,8 +279,8 @@ class PageCache implements HttpKernelInterface {
   /**
    * Returns a response object from the page cache.
    *
-   * @param \Symfony\Component\HttpFoundation\Request $request
-   *   A request object.
+   * @param string $cid
+   *   The page cache ID.
    * @param bool $allow_invalid
    *   (optional) If TRUE, a cache item may be returned even if it is expired or
    *   has been invalidated. Such items may sometimes be preferred, if the
@@ -289,8 +292,7 @@ class PageCache implements HttpKernelInterface {
    * @return \Symfony\Component\HttpFoundation\Response|false
    *   The cached response or FALSE on failure.
    */
-  protected function get(Request $request, $allow_invalid = FALSE) {
-    $cid = $this->getCacheId($request);
+  protected function get(string $cid, $allow_invalid = FALSE) {
     if ($cache = $this->cache->get($cid, $allow_invalid)) {
       return $cache->data;
     }
@@ -300,8 +302,8 @@ class PageCache implements HttpKernelInterface {
   /**
    * Stores a response object in the page cache.
    *
-   * @param \Symfony\Component\HttpFoundation\Request $request
-   *   A request object.
+   * @param string $cid
+   *   The page cache ID.
    * @param \Symfony\Component\HttpFoundation\Response $response
    *   The response to store in the cache.
    * @param int $expire
@@ -319,8 +321,7 @@ class PageCache implements HttpKernelInterface {
    *   a node, both the node ID and the author's user ID might be passed in as
    *   tags. For example, ['node' => [123], 'user' => [92]].
    */
-  protected function set(Request $request, Response $response, $expire, array $tags) {
-    $cid = $this->getCacheId($request);
+  protected function set(string $cid, Response $response, $expire, array $tags) {
     $this->cache->set($cid, $response, $expire, $tags);
   }
 
@@ -334,20 +335,10 @@ class PageCache implements HttpKernelInterface {
    *   The cache ID for this request.
    */
   protected function getCacheId(Request $request) {
-    // Once a cache ID is determined for the request, reuse it for the duration
-    // of the request. This ensures that when the cache is written, it is only
-    // keyed on request data that was available when it was read. For example,
-    // the request format might be NULL during cache lookup and then set during
-    // routing, in which case we want to key on NULL during writing, since that
-    // will be the value during lookups for subsequent requests.
-    if (!isset($this->cid)) {
-      $cid_parts = [
-        $request->getSchemeAndHttpHost() . $request->getRequestUri(),
-        $request->getRequestFormat(NULL),
-      ];
-      $this->cid = implode(':', $cid_parts);
-    }
-    return $this->cid;
+    return implode(':', [
+      $request->getSchemeAndHttpHost() . $request->getRequestUri(),
+      $request->getRequestFormat(NULL),
+    ]);
   }
 
 }
