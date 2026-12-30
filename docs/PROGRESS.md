@@ -35,6 +35,8 @@ The second row looks worse than it is. Fixing one bug in the admin theme brings 
 
 These numbers come from a simulated worker, not from FrankenPHP. See [Limits](#limits).
 
+On a real FrankenPHP worker, `check-leaks.php` passed all 18 of its checks with this repository's code. See [the output](#the-leak-check-on-frankenphp). Both tests happen to have 18 parts, but they check different things.
+
 ## The problem
 
 ### One process, many requests
@@ -175,7 +177,7 @@ Commit `ea0de86b`. `DatabaseLockBackend` registers its cleanup as a shutdown fun
 |---|---|
 | Worker comparison, stale data, memory, timing | Simulated worker, PHP 8.5.14, SQLite, no FrankenPHP |
 | Core unit and kernel tests | PHP 8.5.14, SQLite |
-| `check-leaks.php` against a running FrankenPHP worker | DDEV. **The result isn't recorded in this repository yet.** |
+| `check-leaks.php` against a running FrankenPHP worker | James's DDEV site, FrankenPHP 1.14.3, PHP 8.5, one worker |
 
 ### The worker comparison
 
@@ -208,6 +210,39 @@ The `kernel.reset` patch alone doesn't lower the count. It provides the mechanis
 | Node title | stale | seen |
 | Site name | stale | seen |
 | Module installed | not noticed | noticed |
+
+### The leak check on FrankenPHP
+
+James ran this on 30 December 2026 at 14:30 CST, at commit `489c81b5` with no uncommitted files.
+
+```
+Server:  FrankenPHP v1.14.3 PHP 8.5 Caddy v2.11.9, worker /var/www/html/web/index.php 1
+Command: ddev exec php .ddev/frankenphp/check-leaks.php
+
+ok   editor can log in
+ok   editor session is used
+ok   worker keeps running
+ok   anonymous request after editor runs as anonymous
+ok   container is kept between requests
+ok   local tasks on node 1 link to node 1
+ok   local tasks on node 2 link to node 2
+ok   local tasks on node 1 link to node 1
+ok   node edit form has its own layout
+ok   edit form layout does not reach the next page
+ok   configuration of another process is used
+ok   content of another process is used
+ok   state cache survives between requests
+ok   deliberate failure happened
+ok   anonymous request after a failed editor request is anonymous
+ok   failed request is not left on the request stack
+ok   lock of a request is released before the next one
+ok   memory is stable over 100 requests
+     memory growth: 0.0 KiB per request, 22.1 MiB in use
+All checks passed
+Exit code: 0
+```
+
+This is one worker that gets one request at a time. The script looks only for the leaks it lists. The memory check repeats a single page, the login form for anonymous visitors. We haven't run the script on unmodified core in FrankenPHP.
 
 ### Core tests
 
@@ -252,6 +287,7 @@ For comparison, ptmkenny reports that his Behat suite went from 2 hours with ngi
 ### Limits
 
 - The simulation uses PHP's built-in server. It can't find problems in FrankenPHP itself, in threads or under load.
+- The FrankenPHP run used one worker and one request at a time. Parallel users and several workers are untested.
 - It covers `GET` requests and one login. Logout and other form submissions aren't covered.
 - BigPipe doesn't take part, because its flushing breaks the simulation. `compare-worker.php` skips it, even when the module is installed.
 - The first version requested `/search/node`, which returns a 404 on the test site. `compare-worker.php` requests `/admin/people` instead.
@@ -321,7 +357,9 @@ These are worth keeping. They make the better story.
 
 ### In this repository
 
-- [ ] Run `check-leaks.php` on the FrankenPHP worker and record the output here.
+- [x] Run `check-leaks.php` on the FrankenPHP worker and record [the output](#the-leak-check-on-frankenphp).
+- [ ] Run `check-leaks.php` on unmodified core in FrankenPHP, to show that the checks fail without the fixes.
+- [ ] Check batch jobs. We suspect a leak there, and none of the scripts cover it.
 - [x] Fix the PHPStan errors in `NavigationRendererTest` and `HelperTest`.
 - [ ] Replace the patch for #3626158. We use !17257. The issue now lists !17486 as the current approach.
 - [ ] Move the remaining 18 services from the fixed list in `DrupalKernel` to the tag. Ten of them have no suitable reset method, so the prototype sets their properties from outside.
@@ -353,7 +391,7 @@ Before posting anything there:
 ### Not looked at yet
 
 - Several workers at once, and load.
-- Logout, form submissions, file uploads, batch jobs and BigPipe.
+- Logout, form submissions, file uploads and BigPipe.
 - Contrib modules, which can have all the same bugs.
 - Multisite. The kernel picks the site when it boots, not for each request.
 - A real comparison with PHP-FPM.
@@ -377,12 +415,12 @@ Before posting anything there:
 
 - "Drupal supports worker mode." It doesn't.
 - "30% faster" without saying how it was measured.
-- "No leaks." We found none in 18 requests.
+- "No leaks." We found none in 18 simulated requests and the 18 checks on FrankenPHP.
 - Anything that presents the groundwork as ours. ptmkenny did most of it.
 
 **Still needed:**
 
-- [ ] Output or a screenshot of the leak check on real FrankenPHP.
+- [x] Output of the leak check on real FrankenPHP.
 - [ ] A fair benchmark: the same machine and site, with PHP-FPM, classic mode and worker mode.
 - [ ] James's own account of the session before 11:42: what was tried, what failed, and why the tag ended up like this.
 - [ ] A heads-up to ptmkenny before publishing.
