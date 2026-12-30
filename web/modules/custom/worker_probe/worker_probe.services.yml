@@ -1,0 +1,6 @@
+services:
+  worker_probe.middleware:
+    class: Drupal\worker_probe\ProbeMiddleware
+    arguments: ['@service_container']
+    tags:
+      - { name: http_middleware, priority: 1000 }

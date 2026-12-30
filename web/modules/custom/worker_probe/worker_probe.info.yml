@@ -1,0 +1,4 @@
+name: Worker probe
+type: module
+description: Local development only. Exposes worker state in headers and can break requests on purpose.
+core_version_requirement: '>=12'
