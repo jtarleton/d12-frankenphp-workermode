@@ -2,6 +2,7 @@
 
 namespace Drupal\Core\DependencyInjection\Compiler;
 
+use Drupal\Core\EventDispatcher\EventDispatcher;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Compiler\CompilerPassInterface;
 use Symfony\Component\EventDispatcher\DependencyInjection\RegisterListenersPass;
@@ -28,6 +29,15 @@ class RegisterEventSubscribersPass implements CompilerPassInterface {
     $this->renameTag($container, 'event_subscriber', 'kernel.event_subscriber');
     $this->pass->process($container);
     $this->renameTag($container, 'kernel.event_subscriber', 'event_subscriber');
+
+    // Listeners added after the registrations above are removed on reset.
+    if ($container->hasDefinition('event_dispatcher')) {
+      $definition = $container->getDefinition('event_dispatcher');
+      $class = $container->getParameterBag()->resolveValue($definition->getClass());
+      if (is_string($class) && is_a($class, EventDispatcher::class, TRUE)) {
+        $definition->addMethodCall('lockRegistrations');
+      }
+    }
   }
 
   /**
