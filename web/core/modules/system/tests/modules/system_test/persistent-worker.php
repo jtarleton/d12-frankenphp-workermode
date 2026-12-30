@@ -93,7 +93,7 @@ $handler = static function () use ($kernel, $worker_id, &$request_count, &$previ
   $request_stack = $container->get('request_stack');
   $response->headers->set('X-Request-Stack-State', $previous_request_stack?->get() === $request_stack ? 'reused' : 'fresh');
   $previous_request_stack = WeakReference::create($request_stack);
-  $response->headers->set('X-Main-Request', $request_stack->getMainRequest() === $request ? 'current' : 'stale');
+  $response->headers->set('X-Main-Request', match ($request_stack->getMainRequest()) { $request => 'current', NULL => 'none', default => 'stale' });
   $references[$request_count] = [WeakReference::create($request), $previous_container];
   $response->headers->set('X-Autoloaders', (string) count(spl_autoload_functions()));
   $response->headers->set('X-Compilations', (string) $kernel->compilations);
@@ -101,7 +101,7 @@ $handler = static function () use ($kernel, $worker_id, &$request_count, &$previ
   if ($request->headers->has('X-Cleanup-Probe')) {
     $lock = $container->get('lock');
     $response->headers->set('X-Lock-Available', $lock->lockMayBeAvailable('worker_lifetime') ? 'yes' : 'no');
-    $lock->acquire('worker_lifetime');
+    (void) $lock->acquire('worker_lifetime');
   }
   // Test the legacy reset without emitting its API deprecation on every boot.
   // cspell:disable-next-line
@@ -125,6 +125,9 @@ do {
   if ($request !== NULL && $response !== NULL) {
     $path = $request->getRequestUri();
     $status = $response->getStatusCode();
+    // FrankenPHP restores $_SERVER after the callback, but terminate() needs the
+    // runtime mode. Symfony's runner terminates inside of the callback instead.
+    $_SERVER['APP_RUNTIME_MODE'] = 'web=1&worker=1';
     $kernel->terminate($request, $response);
     $request = $response = NULL;
     gc_collect_cycles();

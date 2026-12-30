@@ -335,7 +335,8 @@ class PersistentKernelTest extends BrowserTestBase {
     $this->assertSame($state, $response->getHeaderLine('X-Container-State'));
     $this->assertSame($state, $response->getHeaderLine('X-Module-Handler-State'));
     $this->assertSame($state, $response->getHeaderLine('X-Request-Stack-State'));
-    $this->assertSame('current', $response->getHeaderLine('X-Main-Request'));
+    // There is no main request when the page cache answers.
+    $this->assertSame($response->getHeaderLine('X-Drupal-Cache') === 'HIT' ? 'none' : 'current', $response->getHeaderLine('X-Main-Request'));
     $this->assertSame('clean', $response->getHeaderLine('X-Static-State'));
   }
 
