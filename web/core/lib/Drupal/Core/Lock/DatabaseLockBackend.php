@@ -3,6 +3,7 @@
 namespace Drupal\Core\Lock;
 
 use Drupal\Component\Utility\Crypt;
+use Drupal\Core\DestructableInterface;
 use Drupal\Core\Database\Connection;
 use Drupal\Core\Database\DatabaseException;
 use Drupal\Core\Database\IntegrityConstraintViolationException;
@@ -12,7 +13,7 @@ use Drupal\Core\Database\IntegrityConstraintViolationException;
  *
  * @ingroup lock
  */
-class DatabaseLockBackend extends LockBackendAbstract {
+class DatabaseLockBackend extends LockBackendAbstract implements DestructableInterface {
 
   /**
    * The database table name.
@@ -31,6 +32,15 @@ class DatabaseLockBackend extends LockBackendAbstract {
     // __destruct() is causing problems with garbage collections, register a
     // shutdown function instead.
     drupal_register_shutdown_function([$this, 'releaseAll']);
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function destruct() {
+    // When one kernel handles several requests, the shutdown function only runs
+    // for the first one, because it is registered when this is instantiated.
+    $this->releaseAll();
   }
 
   /**

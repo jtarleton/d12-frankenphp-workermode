@@ -1139,6 +1139,8 @@ services:
       # Locks belong to one request. The backend only registers its shutdown
       # function once, when it is instantiated.
       - { name: kernel.reset, method: releaseAll }
+      # Release locks after other services, which may use them for destruction.
+      - { name: needs_destruction, priority: -1000 }
   lock.persistent:
     class: Drupal\Core\Lock\PersistentDatabaseLockBackend
     arguments: ['@database']
