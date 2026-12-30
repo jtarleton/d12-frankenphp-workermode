@@ -46,11 +46,11 @@ final class NavigationRenderer {
   const LOGO_PROVIDER_CUSTOM = 'custom';
 
   /**
-   * The navigation local tasks render array.
+   * The navigation local tasks render arrays, keyed by request.
    *
-   * @var array
+   * @var \WeakMap<\Symfony\Component\HttpFoundation\Request, array>
    */
-  protected array $localTasks;
+  private \WeakMap $localTasks;
 
   /**
    * Construct a new NavigationRenderer object.
@@ -67,7 +67,9 @@ final class NavigationRenderer {
     private ModuleExtensionList $moduleExtensionList,
     private AccountInterface $currentUser,
     private EntityRouteHelper $entityRouteHelper,
-  ) {}
+  ) {
+    $this->localTasks = new \WeakMap();
+  }
 
   /**
    * Build out the navigation bar.
@@ -236,20 +238,32 @@ final class NavigationRenderer {
    *   Local tasks keyed by route name.
    */
   public function getLocalTasks(): array {
-    if (isset($this->localTasks)) {
-      return $this->localTasks;
+    // Local tasks depend on the route and its parameters, so keep them for the
+    // current request only. This service can outlive a request.
+    $request = $this->requestStack->getCurrentRequest();
+    if (!$request) {
+      return $this->buildLocalTasks();
     }
+    return $this->localTasks[$request] ??= $this->buildLocalTasks();
+  }
 
+  /**
+   * Builds the local tasks list for the current route.
+   *
+   * @return array
+   *   Local tasks keyed by route name.
+   */
+  private function buildLocalTasks(): array {
     $cacheability = new CacheableMetadata();
     $cacheability->addCacheableDependency($this->localTaskManager);
-    $this->localTasks = [
+    $local_tasks = [
       'page_actions' => [],
       'cacheability' => $cacheability,
     ];
     // For now, we're only interested in local tasks corresponding to a content
     // entity.
     if (!$this->entityRouteHelper->isContentEntityRoute()) {
-      return $this->localTasks;
+      return $local_tasks;
     }
     $entity_local_tasks = $this->localTaskManager->getLocalTasks($this->routeMatch->getRouteName());
     uasort($entity_local_tasks['tabs'], [SortArray::class, 'sortByWeightProperty']);
@@ -272,7 +286,7 @@ final class NavigationRenderer {
       $link['localized_options'] += [
         'set_active_class' => TRUE,
       ];
-      $this->localTasks['page_actions'][$local_task_name] = [
+      $local_tasks['page_actions'][$local_task_name] = [
         '#theme' => 'top_bar_page_action',
         '#link' => [
           '#type' => 'link',
@@ -283,9 +297,9 @@ final class NavigationRenderer {
         '#access' => $local_task['#access'],
       ];
     }
-    $this->localTasks['cacheability'] = $cacheability->merge($entity_local_tasks['cacheability']);
+    $local_tasks['cacheability'] = $cacheability->merge($entity_local_tasks['cacheability']);
 
-    return $this->localTasks;
+    return $local_tasks;
   }
 
   /**
