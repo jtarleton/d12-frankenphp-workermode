@@ -523,16 +523,54 @@ function &drupal_register_shutdown_function($callback = NULL, ...$args) {
   // We cannot use drupal_static() here because the static cache is reset during
   // batch processing, which breaks batch handling.
   static $callbacks = [];
+  static $registered = FALSE;
 
   if (isset($callback)) {
     // Only register the internal shutdown function once.
-    if (empty($callbacks)) {
+    if (!$registered) {
       register_shutdown_function('_drupal_shutdown_function');
+      $registered = TRUE;
     }
     // Save callback and arguments.
     $callbacks[] = ['callback' => $callback, 'arguments' => $args];
   }
   return $callbacks;
+}
+
+/**
+ * Consumes shutdown callbacks at the end of a persistent worker request.
+ *
+ * Unlike process shutdown, this releases callbacks and permits registration
+ * for the next request. The outgoing request and container must remain usable.
+ *
+ * @internal
+ *   Called by the kernel after worker request termination.
+ */
+function _drupal_shutdown_request(): void {
+  static $running = FALSE;
+  if ($running) {
+    return;
+  }
+  $running = TRUE;
+  $callbacks = &drupal_register_shutdown_function();
+  try {
+    // Callbacks may append more callbacks. Remove each before invoking it so
+    // neither recursive cleanup nor process shutdown can invoke it twice.
+    while ($callback = array_shift($callbacks)) {
+      try {
+        call_user_func_array($callback['callback'], $callback['arguments']);
+      }
+      catch (\Throwable $error) {
+        _drupal_shutdown_function_handle_exception($error);
+      }
+      finally {
+        unset($callback);
+      }
+    }
+  }
+  finally {
+    $running = FALSE;
+  }
 }
 
 /**

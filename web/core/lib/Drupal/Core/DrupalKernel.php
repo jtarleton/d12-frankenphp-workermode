@@ -721,6 +721,7 @@ class DrupalKernel implements DrupalKernelInterface, TerminableInterface {
     // termination callback throws. Reset it before the next main request.
     $this->requestTerminated = $this->booted;
     if ($this->booted && $this->getHttpKernel() instanceof TerminableInterface) {
+      parse_str($_SERVER['APP_RUNTIME_MODE'] ?? '', $runtime_mode);
       try {
         // Only run terminate() when essential services have been set up
         // properly by preHandle() before.
@@ -738,11 +739,17 @@ class DrupalKernel implements DrupalKernelInterface, TerminableInterface {
         }
       }
       finally {
-        // Release the request even if termination fails. Subsequent requests
-        // may bypass preHandle(), for example when served from the page cache.
-        if ($this->prepared === TRUE) {
-          $this->prepared = FALSE;
-          $this->container->get('request_stack')->pop();
+        try {
+          if (!empty($runtime_mode['worker'])) {
+            _drupal_shutdown_request();
+          }
+        }
+        finally {
+          // Release the request even if termination or cleanup fails.
+          if ($this->prepared === TRUE) {
+            $this->prepared = FALSE;
+            $this->container->get('request_stack')->pop();
+          }
         }
       }
     }

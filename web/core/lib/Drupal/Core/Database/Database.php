@@ -745,6 +745,8 @@ abstract class Database {
     static $registered = FALSE;
 
     if ($shutdown) {
+      // New transactions must register cleanup again in a persistent worker.
+      $registered = FALSE;
       foreach (self::$connections as $targets) {
         foreach ($targets as $connection) {
           $connection->commitAll();

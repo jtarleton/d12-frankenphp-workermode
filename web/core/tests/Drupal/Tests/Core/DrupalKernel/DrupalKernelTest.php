@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\Core\DrupalKernel;
 
+use Symfony\Component\DependencyInjection\ContainerBuilder as SymfonyContainerBuilder;
+use Symfony\Component\HttpKernel\HttpKernel;
+use Symfony\Component\HttpFoundation\RequestStack;
 use Composer\Autoload\ClassLoader;
 use Drupal\Core\DrupalKernel;
 use Drupal\Tests\UnitTestCase;
@@ -155,6 +158,45 @@ class DrupalKernelTest extends UnitTestCase {
     ];
 
     return $data;
+  }
+
+  /**
+   * Tests shutdown retains context and runs even when termination throws.
+   */
+  #[RunInSeparateProcess]
+  public function testWorkerTerminationException(): void {
+    require_once DRUPAL_ROOT . '/core/includes/bootstrap.inc';
+    $_SERVER['APP_RUNTIME_MODE'] = 'web=1&worker=1';
+    $request = new Request();
+    $stack = new RequestStack();
+    $stack->push($request);
+    $http_kernel = $this->createMock(HttpKernel::class);
+    $exception = new \RuntimeException('Termination failed.');
+    $http_kernel->expects($this->once())->method('terminate')->willThrowException($exception);
+    $container = new SymfonyContainerBuilder();
+    $container->set('http_kernel', $http_kernel);
+    $container->set('request_stack', $stack);
+    $container->setParameter('kernel.destructable_services', []);
+    $kernel = new DrupalKernel('test', new ClassLoader());
+    foreach (['container' => $container, 'booted' => TRUE, 'prepared' => TRUE] as $property => $value) {
+      (new \ReflectionProperty($kernel, $property))->setValue($kernel, $value);
+    }
+    $called = FALSE;
+    drupal_register_shutdown_function(function () use (&$called, $stack, $request): void {
+      $this->assertSame($request, $stack->getCurrentRequest());
+      $called = TRUE;
+    });
+    try {
+      $kernel->terminate($request, new Response());
+      $this->fail('The termination exception must propagate.');
+    }
+    catch (\RuntimeException $actual) {
+      $this->assertSame($exception, $actual);
+    }
+    $this->assertTrue($called);
+    $this->assertNull($stack->getCurrentRequest());
+    $this->assertEmpty(drupal_register_shutdown_function());
+    unset($_SERVER['APP_RUNTIME_MODE']);
   }
 
   /**
