@@ -169,6 +169,23 @@ The second comment matters. The policy result can be `NULL`, and `isset()` is fa
 
 Commit `ea0de86b`. `DatabaseLockBackend` registers its cleanup as a shutdown function once, when it is created. In a worker, that covers only the first request. Later requests kept their locks until they expired.
 
+### Batch fix
+
+Commit `9e5ad513`, on the branch `fix/batch-leak`. It isn't on `main` yet.
+
+`batch_get()` keeps the current batch in a static variable, and nothing resets it. Its comment says that this is on purpose. `BatchStorage::load()` checks that a batch belongs to the session of the user, but `/batch` only calls it when there is no batch in memory. In a worker, there can be one from an earlier request.
+
+In the simulation, an administrator started a batch. Then a visitor who wasn't logged in opened `/batch` with a made-up ID:
+
+| Request by the visitor | New process | Worker without the fix | Worker with the fix |
+|---|---|---|---|
+| `op=start` | 404 | 200, the administrator's progress page | 404 |
+| `op=do` | 404 | 200, runs 5 of the 10 steps | 404 |
+
+`_batch_queue()` has a similar problem. If a batch that runs within one request fails halfway, its remaining steps stay in memory. The next request ran one of them instead of its own.
+
+The kernel now forgets both before each main request. The administrator's batch still runs to the end, because each request loads it from the database.
+
 ## Verification
 
 ### Who checked what
@@ -270,6 +287,8 @@ The three custom fixes, on unmodified core: 10 new tests pass, and so do all 55 
 
 **The other 4** are our tests for the tag. They expect the kernel not to reboot between requests, but the prototype reboots it in these tests. They pass on unmodified core.
 
+The batch fix adds three tests. All three fail without it. The rest gives the same result as on `main`: the same 13 tests fail. Drupal's own browser tests for batches pass too (12 tests), but they don't use a worker.
+
 ### Timing
 
 Median response time over four administrator pages, on `main`, in two runs:
@@ -337,7 +356,7 @@ The work before 11:42 happened in a separate session. This log describes it from
 ### What worked
 
 - **Reproduce first.** We wrote no fix before we could show the bug.
-- **Compare with a new process.** That finds bugs nobody thought to look for. Reading code would probably not have found the navigation bug.
+- **Compare with a new process.** That finds bugs nobody thought to look for. Reading code would probably not have found the navigation bug. It only covers the pages it requests, though. The batch leak came from reading the code.
 - **Read the work of others before writing more.** It saved us from publishing a weaker copy.
 - **Keep the baseline clean.** With unmodified core in the first commit, "did we break this?" has an answer.
 - **Test the test.** We ran each new test against the old code, and against the tempting wrong fix.
@@ -351,7 +370,8 @@ These are worth keeping. They make the better story.
 3. **"The navigation fix stands alone."** It doesn't. `LocalTaskManager` had the same bug underneath.
 4. **"It's a one-line change."** Swapping `SplObjectStorage` for `WeakMap` would have quietly turned off dynamic page caching for some requests.
 5. **Noise that looked like leaks.** Random form tokens made identical pages look different. The control run exposed it.
-6. **"The patches are clean."** They were on 11.x, the only version we could run that morning. On `main`, PHPStan found two errors in the new tests.
+6. **"The fix breaks the administrator's own batch."** It didn't. PHP's built-in server keeps the session ID between requests, so the visitor in our simulation overwrote the administrator's session. FrankenPHP clears that ID. The simulation does too now.
+7. **"The patches are clean."** They were on 11.x, the only version we could run that morning. On `main`, PHPStan found two errors in the new tests.
 
 ## Open problems and next steps
 
@@ -359,7 +379,9 @@ These are worth keeping. They make the better story.
 
 - [x] Run `check-leaks.php` on the FrankenPHP worker and record [the output](#the-leak-check-on-frankenphp).
 - [ ] Run `check-leaks.php` on unmodified core in FrankenPHP, to show that the checks fail without the fixes.
-- [ ] Check batch jobs. We suspect a leak there, and none of the scripts cover it.
+- [x] Check batch jobs. They leaked, see [the batch fix](#batch-fix).
+- [ ] Merge `fix/batch-leak`, then run `check-leaks.php` again. It has a new check for this, which hasn't run on FrankenPHP yet.
+- [ ] Look for other `static` variables in functions. Resetting services doesn't clear those.
 - [x] Fix the PHPStan errors in `NavigationRendererTest` and `HelperTest`.
 - [ ] Replace the patch for #3626158. We use !17257. The issue now lists !17486 as the current approach.
 - [ ] Move the remaining 18 services from the fixed list in `DrupalKernel` to the tag. Ten of them have no suitable reset method, so the prototype sets their properties from outside.
@@ -378,7 +400,7 @@ The rest: `module_handler`, `locale.config_manager`, `menu_link.static.overrides
 
 ### On drupal.org
 
-- [ ] Open issues for the three custom fixes and the lock fix. We found no existing issues for the three fixes. We haven't searched for the lock fix.
+- [ ] Open issues for the three custom fixes, the lock fix and the batch fix. We found no existing issues for the three fixes. For the batch fix we did one web search, and we haven't searched for the lock fix.
 - [ ] Offer the tag on #3626107. It applies to unmodified core and its tests pass.
 - [ ] Review #3494917. A worker that sits idle can lose its database connection.
 
