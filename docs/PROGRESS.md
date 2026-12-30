@@ -185,7 +185,7 @@ The test sends requests through one `DrupalKernel` in one process, as Symfony's 
 - **Cold caches.** The page, dynamic page and render caches are emptied before each request.
 - **A control.** Every request also runs twice in new processes. Those must match, or the comparison itself is broken. The control was 0 of 18 in every run listed here.
 
-Each variant ran twice, with the same result.
+Each variant ran twice, with the same result. `compare-worker.php`, the tidied version in this repository, was then run on all seven and gave the same counts.
 
 | Code, on `main` | Wrong | Old requests in memory |
 |---|---|---|
@@ -253,8 +253,9 @@ For comparison, ptmkenny reports that his Behat suite went from 2 hours with ngi
 
 - The simulation uses PHP's built-in server. It can't find problems in FrankenPHP itself, in threads or under load.
 - It covers `GET` requests and one login. Logout and other form submissions aren't covered.
-- BigPipe was turned off, because its flushing breaks the simulation.
-- One URL in the list, `/search/node`, returns a 404 on the test site, so it checks less than intended.
+- BigPipe doesn't take part, because its flushing breaks the simulation. `compare-worker.php` skips it, even when the module is installed.
+- The first version requested `/search/node`, which returns a 404 on the test site. `compare-worker.php` requests `/admin/people` instead.
+- `compare-worker.php` has only run on SQLite so far, not on the MariaDB database that DDEV uses.
 - No contrib modules, translations or multisite.
 - The full core test suite hasn't run.
 
@@ -269,7 +270,15 @@ ddev exec php .ddev/frankenphp/check-leaks.php
 ddev exec bash .ddev/frankenphp/suites.sh
 ```
 
-The scripts for the worker comparison (`worker-leak-harness`) aren't in this repository yet.
+For the worker comparison, on the site that `install-site.php` creates:
+
+```
+ddev exec php .ddev/frankenphp/compare-worker.php
+```
+
+The two scripts do different jobs. `check-leaks.php` tests the running FrankenPHP worker for leaks we already know. `compare-worker.php` compares whole pages in a simulated worker, so it can find leaks nobody has listed yet.
+
+The scripts that measured stale data, memory and timing in the simulation aren't included. `check-leaks.php` covers stale data and memory on the real worker. The timing script was too rough to keep.
 
 ## How we worked
 
@@ -313,11 +322,12 @@ These are worth keeping. They make the better story.
 ### In this repository
 
 - [ ] Run `check-leaks.php` on the FrankenPHP worker and record the output here.
-- [ ] Update two test files. PHPStan reports an error in `NavigationRendererTest` and one in `HelperTest`. The fixes exist but aren't committed.
+- [x] Fix the PHPStan errors in `NavigationRendererTest` and `HelperTest`.
 - [ ] Replace the patch for #3626158. We use !17257. The issue now lists !17486 as the current approach.
 - [ ] Move the remaining 18 services from the fixed list in `DrupalKernel` to the tag. Ten of them have no suitable reset method, so the prototype sets their properties from outside.
 - [ ] Resolve the 13 failing tests.
-- [ ] Add the worker comparison scripts.
+- [x] Add the worker comparison as `compare-worker.php`.
+- [ ] Run `compare-worker.php` in DDEV, on MariaDB.
 
 <details>
 <summary>The 18 services</summary>
