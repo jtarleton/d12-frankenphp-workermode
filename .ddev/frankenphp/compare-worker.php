@@ -59,6 +59,9 @@ if (PHP_SAPI === 'cli-server') {
       $kernel->resetContainer();
     }
     [$_GET, $_POST, $_COOKIE] = [[], $post, $cookies];
+    // PHP keeps the session ID for the whole process, but FrankenPHP clears it
+    // between requests. Do not let a visitor write to the previous session.
+    session_id((string) reset($cookies));
     $request = Request::create('http://localhost' . $path, $post ? 'POST' : 'GET', $post, $cookies, [], [
       'SCRIPT_NAME' => '/index.php',
       'SCRIPT_FILENAME' => $job['root'] . '/index.php',
