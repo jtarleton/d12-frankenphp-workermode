@@ -57,9 +57,13 @@ class DynamicPageCacheSubscriber implements EventSubscriberInterface {
   ];
 
   /**
-   * Internal cache of request policy results.
+   * Whether the request policy denied caching, keyed by request.
    *
-   * @var \SplObjectStorage
+   * The map is weak so that it does not keep requests in memory. It holds a
+   * boolean because the policy result can be NULL, and isset() is FALSE for a
+   * NULL value in a weak map.
+   *
+   * @var \WeakMap<\Symfony\Component\HttpFoundation\Request, bool>
    */
   protected $requestPolicyResults;
 
@@ -84,7 +88,7 @@ class DynamicPageCacheSubscriber implements EventSubscriberInterface {
     protected CacheContextsManager $cacheContextsManager,
     protected array $rendererConfig,
   ) {
-    $this->requestPolicyResults = new \SplObjectStorage();
+    $this->requestPolicyResults = new \WeakMap();
   }
 
   /**
@@ -98,9 +102,9 @@ class DynamicPageCacheSubscriber implements EventSubscriberInterface {
     // not met. Store the result in a static keyed by current request, so that
     // onResponse() does not have to redo the request policy check.
     $request = $event->getRequest();
-    $request_policy_result = $this->requestPolicy->check($request);
-    $this->requestPolicyResults[$request] = $request_policy_result;
-    if ($request_policy_result === RequestPolicyInterface::DENY) {
+    $denied = $this->requestPolicy->check($request) === RequestPolicyInterface::DENY;
+    $this->requestPolicyResults[$request] = $denied;
+    if ($denied) {
       return;
     }
 
@@ -174,7 +178,7 @@ class DynamicPageCacheSubscriber implements EventSubscriberInterface {
     // Don't cache the response if the Dynamic Page Cache request & response
     // policies are not met.
     // @see onRequest()
-    if ($this->requestPolicyResults[$request] === RequestPolicyInterface::DENY) {
+    if ($this->requestPolicyResults[$request]) {
       $response->headers->set(self::HEADER, 'UNCACHEABLE (request policy)');
       return;
     }
