@@ -75,6 +75,10 @@ class SystemMenuBlockTest extends KernelTestBase {
    */
   protected function setUp(): void {
     parent::setUp();
+    // The URL generator cannot resolve the mock routes used by this test.
+    // Use a stub that always returns FALSE for isFrontPage().
+    $this->container->getDefinition('path.matcher')->setClass(StubPathMatcher::class);
+
     $this->installEntitySchema('user');
     $this->installEntitySchema('menu_link_content');
 
@@ -331,13 +335,6 @@ class SystemMenuBlockTest extends KernelTestBase {
    */
   #[DataProvider('configExpandedTestCases')]
   public function testConfigExpanded(string $active_route, int $menu_block_level, array $expected_items, array $expected_active_trail_items): void {
-    // Replace the path.matcher service so it always returns FALSE when
-    // checking whether a route is the front page. Otherwise, the default
-    // service throws an exception when checking routes because all of these
-    // are mocked.
-    $service_definition = $this->container->getDefinition('path.matcher');
-    $service_definition->setClass(StubPathMatcher::class);
-
     $block = $this->blockManager->createInstance('system_menu_block:' . $this->menu->id(), [
       'region' => 'footer',
       'id' => 'machine_name',
