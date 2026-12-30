@@ -3,6 +3,8 @@ Track effort to run D12 safely in FrankenPHP worker mode - See core issue #36261
 
 > **Note:** This is a work in progress and is not ready for production use.
 
+The [progress log](docs/PROGRESS.md) explains the problem, the solution, how it was tested and what is left.
+
 ## Layout
 
 - `web/` is Drupal core `main` (12.0-dev) at `90f6de3d`, with its modules, themes and Composer dependencies.
