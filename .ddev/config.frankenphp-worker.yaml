@@ -1,0 +1,6 @@
+# Runs Drupal in FrankenPHP worker mode with a single worker, so that leaks
+# between requests are reproducible. Rename to *.disabled and restart DDEV to
+# return to classic mode.
+web_environment:
+  - "FRANKENPHP_CONFIG=worker /var/www/html/web/index.php 1"
+  - "FRANKENPHP_LOOP_MAX=500"
