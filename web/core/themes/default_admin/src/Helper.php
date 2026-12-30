@@ -22,6 +22,13 @@ final class Helper {
   private static ?bool $active = NULL;
 
   /**
+   * State to keep for the length of a request, keyed by main request.
+   *
+   * @var \WeakMap<object, \stdClass>|null
+   */
+  private static ?\WeakMap $requestState = NULL;
+
+  /**
    * Accent colors.
    */
   public static function accentColors(): array {
@@ -249,11 +256,11 @@ final class Helper {
    *   If set, the previously stored actions, NULL otherwise.
    */
   public static function formActions(?array $actions = NULL): ?array {
-    static $preparedActions;
+    $state = self::requestState();
     if ($actions !== NULL) {
-      $preparedActions = $actions;
+      $state->formActions = $actions;
     }
-    return $preparedActions;
+    return $state->formActions ?? NULL;
   }
 
   /**
@@ -265,8 +272,8 @@ final class Helper {
    *   The form id.
    */
   public static function isContentForm(?FormStateInterface $form_state = NULL, string $form_id = ''): bool {
-    static $is_content_form;
-    if ($is_content_form) {
+    $state = self::requestState();
+    if ($state->isContentForm ?? FALSE) {
       return TRUE;
     }
     if ($form_id) {
@@ -287,12 +294,11 @@ final class Helper {
       }
     }
     if ($form_state && (($form_state->getBuildInfo()['base_form_id'] ?? NULL) === 'node_form' || $form_state->getFormObject() instanceof ContentEntityFormInterface)) {
-      $is_content_form = TRUE;
+      $state->isContentForm = TRUE;
       return TRUE;
     }
 
-    static $is_content_form_route;
-    if (!isset($is_content_form_route)) {
+    if (!isset($state->isContentFormRoute)) {
       // Get route name.
       $route_name = \Drupal::routeMatch()->getRouteName();
 
@@ -318,9 +324,26 @@ final class Helper {
       \Drupal::moduleHandler()->alter('default_admin_content_form_routes', $route_names);
       \Drupal::service('theme.manager')->alter('default_admin_content_form_routes', $route_names);
 
-      $is_content_form_route = in_array($route_name, $route_names, TRUE);
+      $state->isContentFormRoute = in_array($route_name, $route_names, TRUE);
     }
-    return $is_content_form_route;
+    return $state->isContentFormRoute;
+  }
+
+  /**
+   * Gets the state kept for the current main request.
+   *
+   * One PHP process can handle several requests, for example in a persistent
+   * application server, so state of one request must not reach the next.
+   *
+   * @return \stdClass
+   *   An object to store state on.
+   */
+  private static function requestState(): \stdClass {
+    self::$requestState ??= new \WeakMap();
+    $request_stack = \Drupal::requestStack();
+    // Without a request, keep the state as long as the request stack exists.
+    $key = $request_stack->getMainRequest() ?? $request_stack;
+    return self::$requestState[$key] ??= new \stdClass();
   }
 
 }
