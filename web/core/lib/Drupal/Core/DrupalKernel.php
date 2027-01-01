@@ -821,18 +821,45 @@ class DrupalKernel implements DrupalKernelInterface, TerminableInterface {
         $this->handlingRequests--;
       }
     }
-    catch (\Exception $e) {
-      if ($catch === FALSE) {
+    catch (\Throwable $e) {
+      try {
+        if ($catch === FALSE || !$e instanceof \Exception) {
+          throw $e;
+        }
+        $response = $this->handleException($e, $request, $type);
+      }
+      catch (\Throwable $e) {
+        if ($type === self::MAIN_REQUEST && $this->handlingRequests === 0) {
+          $this->endWorker($e);
+        }
         throw $e;
       }
-
-      $response = $this->handleException($e, $request, $type);
     }
 
     // Adapt response headers to the current request.
     $response->prepare($request);
 
     return $response;
+  }
+
+  /**
+   * Ends a persistent worker after an error that nothing caught.
+   *
+   * PHP calls the exception handler for such an error and then ends the
+   * process. A persistent application server does neither: it continues with
+   * the next request, although this one was not terminated. Do the same as
+   * PHP. The shutdown functions run as part of this request, and the server
+   * starts a new worker.
+   *
+   * @param \Throwable $error
+   *   The error.
+   */
+  private function endWorker(\Throwable $error): void {
+    parse_str($_SERVER['APP_RUNTIME_MODE'] ?? '', $runtime_mode);
+    if (!empty($runtime_mode['worker'])) {
+      _drupal_exception_handler($error);
+      exit;
+    }
   }
 
   /**
