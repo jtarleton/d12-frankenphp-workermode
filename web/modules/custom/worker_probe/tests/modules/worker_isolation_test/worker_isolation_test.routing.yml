@@ -1,0 +1,15 @@
+worker_isolation_test.observe:
+  path: '/worker-isolation/observe'
+  defaults: { _controller: '\Drupal\worker_isolation_test\Controller\BatchController::observe' }
+  options: { no_cache: TRUE }
+  requirements: { _access: 'TRUE' }
+worker_isolation_test.start:
+  path: '/worker-isolation/batch/{kind}'
+  defaults: { _controller: '\Drupal\worker_isolation_test\Controller\BatchController::start' }
+  options: { no_cache: TRUE }
+  requirements: { _access: 'TRUE', kind: 'progressive|unprocessed|non-progressive' }
+worker_isolation_test.form:
+  path: '/worker-isolation/form'
+  defaults: { _form: '\Drupal\worker_isolation_test\Form\PlainForm' }
+  options: { no_cache: TRUE }
+  requirements: { _access: 'TRUE' }

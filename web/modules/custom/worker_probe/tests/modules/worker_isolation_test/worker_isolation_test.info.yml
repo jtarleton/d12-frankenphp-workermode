@@ -1,0 +1,5 @@
+name: Worker isolation test
+type: module
+description: Test fixtures that compare requests of a reused worker with classic mode.
+package: Testing
+core_version_requirement: '>=12'

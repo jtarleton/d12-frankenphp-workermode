@@ -1,0 +1,6 @@
+services:
+  worker_isolation_test.middleware:
+    class: Drupal\worker_isolation_test\IsolationMiddleware
+    arguments: ['@service_container']
+    tags:
+      - { name: http_middleware, priority: 1000 }
