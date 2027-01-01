@@ -223,15 +223,6 @@ class StateIsolationTest extends WorkerIsolationTestBase {
   }
 
   /**
-   * Gets a page.
-   */
-  private function body(Client $visitor, string $who, string $path): string {
-    $response = $this->send($visitor, $who, $path);
-    $this->assertSame(200, $response->getStatusCode(), $path . substr((string) $response->getBody(), 0, 500));
-    return (string) $response->getBody();
-  }
-
-  /**
    * Loads the live version of a node from the database.
    */
   private function load(NodeInterface $node): NodeInterface {

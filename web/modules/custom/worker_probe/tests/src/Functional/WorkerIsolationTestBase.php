@@ -6,6 +6,7 @@ namespace Drupal\Tests\worker_probe\Functional;
 
 use Behat\Mink\Session;
 use Drupal\Tests\BrowserTestBase;
+use Drupal\user\UserInterface;
 use GuzzleHttp\Client;
 use GuzzleHttp\Cookie\CookieJar;
 use Psr\Http\Message\ResponseInterface;
@@ -185,6 +186,24 @@ abstract class WorkerIsolationTestBase extends BrowserTestBase {
     }
     $this->lastWorker = $worker;
     return $response;
+  }
+
+  /**
+   * Gets a page.
+   */
+  protected function body(Client $visitor, string $who, string $path): string {
+    $response = $this->send($visitor, $who, $path);
+    $this->assertSame(200, $response->getStatusCode(), $path . substr((string) $response->getBody(), 0, 500));
+    return (string) $response->getBody();
+  }
+
+  /**
+   * Logs in a visitor.
+   */
+  protected function logIn(Client $visitor, UserInterface $account): void {
+    $credentials = ['name' => $account->getAccountName(), 'pass' => $account->passRaw];
+    $response = $this->send($visitor, 'login', '/user/login?_format=json', ['json' => $credentials], 'POST');
+    $this->assertSame(200, $response->getStatusCode());
   }
 
 }

@@ -38,3 +38,23 @@ worker_isolation_test.node:
   defaults: { _controller: '\Drupal\worker_isolation_test\Controller\StateController::node' }
   options: { no_cache: TRUE, parameters: { node: { type: 'entity:node' } } }
   requirements: { _access: 'TRUE', node: '\d+' }
+worker_isolation_test.process:
+  path: '/worker-isolation/process'
+  defaults: { _controller: '\Drupal\worker_isolation_test\Controller\ProcessController::report' }
+  options: { no_cache: TRUE }
+  requirements: { _access: 'TRUE' }
+worker_isolation_test.change_process:
+  path: '/worker-isolation/change-process'
+  defaults: { _controller: '\Drupal\worker_isolation_test\Controller\ProcessController::change' }
+  options: { no_cache: TRUE }
+  requirements: { _access: 'TRUE' }
+worker_isolation_test.broken_render:
+  path: '/worker-isolation/broken-render/{node}'
+  defaults: { _controller: '\Drupal\worker_isolation_test\Controller\ProcessController::brokenRender' }
+  options: { no_cache: TRUE, parameters: { node: { type: 'entity:node' } } }
+  requirements: { _access: 'TRUE', node: '\d+' }
+worker_isolation_test.delete_field:
+  path: '/worker-isolation/delete-field/{name}'
+  defaults: { _controller: '\Drupal\worker_isolation_test\Controller\ProcessController::deleteField' }
+  options: { no_cache: TRUE }
+  requirements: { _access: 'TRUE' }
