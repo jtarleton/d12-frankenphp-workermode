@@ -13,7 +13,9 @@ ddev exec bash .ddev/frankenphp/statics.sh /tmp/out   # the tests, in both modes
 
 PHP-Parser finds the statics, and PHP's own tokenizer counts the declarations again. The script fails if the two counts differ. It skips tests, `core/scripts`, `core/assets` and uploaded files.
 
-Before the fixes, core had 50 static variables and 87 static properties. Nothing writes to 35 of those properties.
+Before the fixes, core had 50 static variables and 86 static properties. The script also counts one property in `worker_probe`. Nothing writes to 35 of the properties.
+
+Everything on the list was sorted by hand. The code was read where a value could matter to the next request. The rest, such as the parsers and the classes for recipes on the command line, was sorted by name and place.
 
 ## Differences from classic mode, now fixed
 

@@ -262,7 +262,7 @@ These are the medians of two runs.
 
 ### Static variables
 
-Resetting the services doesn't clear static variables, static properties or PHP settings. `statics.php` lists them all: core had 50 static variables and 87 static properties. [STATICS.md](STATICS.md) has the review.
+Resetting the services doesn't clear static variables, static properties or PHP settings. `statics.php` lists them all: core had 50 static variables and 86 static properties. [STATICS.md](STATICS.md) has the review.
 
 18 kinds of leftover state failed a test in the worker and passed in classic mode. All of them are fixed. The worst one: the second time somebody rebuilt the content permissions in the same worker, Drupal deleted them, started nothing, and reported success. Every published page then answered with 403.
 
