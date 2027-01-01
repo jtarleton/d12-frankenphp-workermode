@@ -225,6 +225,32 @@ We replace it. That is what PHP does, and nothing has to trust a half-finished r
 
 The tests are in `worker_probe`. Core has no test for this yet, because the fix ends the process.
 
+### Services that reset themselves
+
+The prototype had a list of 18 services in `DrupalKernel`. It called their reset methods, or set their properties from outside. That list is gone. Each service now has its own method with the tag.
+
+Looking for more services like these, we found leaks that the list didn't cover. All of them happened in a worker and not in classic mode:
+
+| What a request kept | What the next visitor got |
+|---|---|
+| The active workspace | An anonymous visitor saw the unpublished page of an editor's workspace. |
+| "No workspace" | An editor saw the live page, and **an edit changed the live page** instead of the workspace. |
+| The language of plugin managers, Views data, and labels of content types and view modes | Labels in the language of an earlier visitor. |
+| The list of languages | The old name of a language that another process had changed. |
+| The request in the media library | The access check read the parameters of an earlier request. |
+| Configuration read in a constructor | The old page cache time. JSON:API still accepted write requests after someone turned on read-only mode. |
+
+The rules we used:
+
+- A service whose `reset()` only clears memory implements Symfony's `ResetInterface`.
+- If `reset()` also clears a shared cache, the tag uses a separate method, `resetRequestState()`.
+- A service that kept a request or configuration object no longer does. It gets it when it needs it.
+- Plugin managers that cache by language create a new cache key after a reset. They can't do that during the reset, because the language isn't known yet.
+
+`StateIsolationTest` compares both modes with real requests. `RequestStateResetTest` puts an old value in the properties of 34 services and checks that a reset removes it. With the resets turned off, it reports every one of them.
+
+**For subclasses:** some protected properties with configuration or a request are gone, such as `$config` in `HtmlResponseAttachmentsProcessor`. A class that extends one of these needs a change.
+
 ## Verification
 
 ### Who checked what
@@ -309,7 +335,7 @@ These are the suites from `suites.sh`, without its functional worker test, which
 | Unmodified core | 201 | all pass |
 | Core with only the #3626107 patch | 209 | all pass |
 | Upstream patches | 224 | 9 fail |
-| This repository | 231 | 13 fail |
+| This repository | 231 | 12 fail |
 
 The three custom fixes, on unmodified core: 10 new tests pass, and so do all 55 unit and kernel tests of the three components. Without the fixes, the new tests fail where they should.
 
@@ -320,11 +346,13 @@ The three custom fixes, on unmodified core: 10 new tests pass, and so do all 55 
 | 3 | `SessionManagerTest` (2), `WeakSessionHandlerTest` | The mock expects a call to `isCli()` that never comes |
 | 2 | `DrupalKernelTest::testMimeGuesserContainerLifetime` | `missing.jpeg` isn't readable |
 | 1 | `DrupalKernelThemeResetTest` | No `hash_salt` in the test settings |
-| 1 | `DrupalKernelRouterResetTest` | Container not initialized |
+| 1 | `DrupalKernelRouterResetTest` | Container not initialized. This test now covers the router itself, and passes |
 | 1 | `DrupalKernelTest::testResetForNextRequest` | Compared strings differ |
 | 1 | `DrupalKernelRequestStackTest` | Gets NULL where a request is expected |
 
 **The other 4** are our tests for the tag. They expect the kernel not to reboot between requests, but the prototype reboots it in these tests. They pass on unmodified core.
+
+Replacing the list in the kernel fixed `DrupalKernelRouterResetTest`, so 12 tests still fail. `related.sh` runs 8,422 unit and kernel tests of the changed components. The same 12 fail, and nothing else.
 
 The batch fix adds three tests. All three fail without it. The rest gives the same result as on `main`: the same 13 tests fail. Drupal's own browser tests for batches pass too (12 tests), but they don't use a worker.
 
@@ -410,7 +438,8 @@ These are worth keeping. They make the better story.
 4. **"It's a one-line change."** Swapping `SplObjectStorage` for `WeakMap` would have quietly turned off dynamic page caching for some requests.
 5. **Noise that looked like leaks.** Random form tokens made identical pages look different. The control run exposed it.
 6. **"The fix breaks the administrator's own batch."** It didn't. PHP's built-in server keeps the session ID between requests, so the visitor in our simulation overwrote the administrator's session. FrankenPHP clears that ID. The simulation does too now.
-7. **"The patches are clean."** They were on 11.x, the only version we could run that morning. On `main`, PHPStan found two errors in the new tests.
+7. **"Revoked access stays."** We saw that nothing in the service file resets the entity type manager, which keeps access results, and expected a leak. There is none: that service gets the tag automatically. The test was worth writing anyway.
+8. **"The patches are clean."** They were on 11.x, the only version we could run that morning. On `main`, PHPStan found two errors in the new tests.
 
 ## Open problems and next steps
 
@@ -427,19 +456,13 @@ These are worth keeping. They make the better story.
 - [ ] Look for other `static` variables in functions. Resetting services doesn't clear those.
 - [x] Fix the PHPStan errors in `NavigationRendererTest` and `HelperTest`.
 - [ ] Replace the patch for #3626158. We use !17257. The issue now lists !17486 as the current approach.
-- [ ] Move the remaining 18 services from the fixed list in `DrupalKernel` to the tag. Ten of them have no suitable reset method, so the prototype sets their properties from outside.
-- [ ] Resolve the 13 failing tests.
+- [x] Move the remaining 18 services from the fixed list in `DrupalKernel` to the tag. See [the change](#services-that-reset-themselves).
+- [ ] Run `check-leaks.php` again with that change, after rebuilding the caches.
+- [ ] Measure what the extra resets cost.
+- [ ] Check what workers do with plugin definitions, theme registries and permissions that another process changes.
+- [ ] Resolve the 12 failing tests.
 - [x] Add the worker comparison as `compare-worker.php`.
 - [ ] Run `compare-worker.php` in DDEV, on MariaDB.
-
-<details>
-<summary>The 18 services</summary>
-
-No suitable reset method yet: `render_cache`, `plugin.manager.menu.local_task`, `context.repository`, `pager.manager`, `page_cache_kill_switch`, `path_alias.manager`, `InstantQueueRunnerInterface`, `layout_builder.tempstore_repository`, `router.route_provider`, `router.no_access_checks`.
-
-The rest: `module_handler`, `locale.config_manager`, `menu_link.static.overrides`, `plugin.manager.menu.link`, `redirect.destination`, `redirect_response_subscriber`, `language_negotiator`, `language_manager`.
-
-</details>
 
 ### On drupal.org
 

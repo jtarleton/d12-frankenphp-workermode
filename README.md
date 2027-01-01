@@ -27,6 +27,10 @@ After changing PHP code, restart the worker:
 
     ddev exec supervisorctl restart webextradaemons:frankenphp
 
+After pulling changes to core, rebuild the caches first. An old cached container doesn't know which services to reset, so requests can leak:
+
+    ddev exec 'php .ddev/frankenphp/cli.php "drupal_flush_all_caches();"'
+
 Check the running worker for state that leaks between requests:
 
     ddev exec php .ddev/frankenphp/cli.php "\Drupal::service('module_installer')->install(['worker_probe']);"
@@ -35,9 +39,13 @@ Check the running worker for state that leaks between requests:
 
 Run the related core tests with `ddev exec bash .ddev/frankenphp/suites.sh`.
 
-Compare batches and abnormal endings in worker and classic mode, each on its own test site:
+Compare batches, abnormal endings, workspaces, languages, access and configuration in worker and classic mode, each on its own test site:
 
     ddev exec bash .ddev/frankenphp/isolation.sh /tmp/isolation
+
+Run the unit and kernel tests of everything the resets touch, in about four minutes:
+
+    ddev exec bash .ddev/frankenphp/related.sh /tmp/related
 
 ## Changes to core
 
@@ -48,13 +56,15 @@ Run `git log 4ebb9d4f..main` for the source and purpose of each one.
 - 3 custom patches: default admin theme, dynamic page cache and navigation.
 - A fix that keeps a batch and its queue from reaching the next request.
 - A fix that replaces the worker after an error that nothing caught.
+- Resets for services that kept the workspace, language, tabs or other data of a request. They replace the prototype's fixed list in `DrupalKernel`.
+- Services that kept configuration now read it when they need it.
 - An implementation of [#3626107](https://www.drupal.org/project/drupal/issues/3626107), a lock fix and a test update. `patches/3626107-reset-services.patch` is the version for unmodified core.
 
 The custom changes were made with AI assistance (Claude).
 
 ## Known problems
 
-- `suites.sh` reports 13 failures. Nine also occur with only the merge requests and prototype patches. Four are new tests for #3626107 that expect the kernel not to reboot, which the prototype does.
-- Several services still depend on the prototype's fixed list in `DrupalKernel` instead of declaring a reset method.
+- `suites.sh` reports 12 failures. Eight also occur with only the merge requests and prototype patches. Four are new tests for #3626107 that expect the kernel not to reboot, which the prototype does.
+- Other services may still keep request data. The search so far was a script and a review, not a full inventory.
 - If PHP displays errors, an error while a response is being sent gives status 200 in a worker and 500 in classic mode. With `display_errors` off, both give 500.
 - The full core test suite was not run.
