@@ -93,6 +93,7 @@ class NavigationRendererTest extends UnitTestCase {
       ];
     });
 
+    assert($local_task_manager instanceof LocalTaskManagerInterface);
     $this->navigationRenderer = new NavigationRenderer(
       $this->createStub(ConfigFactoryInterface::class),
       $this->createStub(ModuleHandlerInterface::class),
