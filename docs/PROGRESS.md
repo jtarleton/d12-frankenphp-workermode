@@ -457,7 +457,7 @@ These are worth keeping. They make the better story.
 - [x] Fix the PHPStan errors in `NavigationRendererTest` and `HelperTest`.
 - [ ] Replace the patch for #3626158. We use !17257. The issue now lists !17486 as the current approach.
 - [x] Move the remaining 18 services from the fixed list in `DrupalKernel` to the tag. See [the change](#services-that-reset-themselves).
-- [ ] Run `check-leaks.php` again with that change, after rebuilding the caches.
+- [x] Run `check-leaks.php` again with that change, after rebuilding the caches. All 19 checks pass on FrankenPHP.
 - [ ] Measure what the extra resets cost.
 - [ ] Check what workers do with plugin definitions, theme registries and permissions that another process changes.
 - [ ] Resolve the 12 failing tests.
