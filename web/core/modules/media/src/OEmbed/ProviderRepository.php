@@ -16,13 +16,6 @@ use Psr\Http\Client\ClientExceptionInterface;
 class ProviderRepository implements ProviderRepositoryInterface {
 
   /**
-   * URL of a JSON document which contains a database of oEmbed providers.
-   *
-   * @var string
-   */
-  protected $providersUrl;
-
-  /**
    * The key-value store.
    *
    * @var \Drupal\Core\KeyValueStore\KeyValueStoreInterface
@@ -41,7 +34,7 @@ class ProviderRepository implements ProviderRepositoryInterface {
    *
    * @param \GuzzleHttp\ClientInterface $httpClient
    *   The HTTP client.
-   * @param \Drupal\Core\Config\ConfigFactoryInterface $config_factory
+   * @param \Drupal\Core\Config\ConfigFactoryInterface $configFactory
    *   The config factory service.
    * @param \Drupal\Component\Datetime\TimeInterface $time
    *   The time service.
@@ -54,13 +47,12 @@ class ProviderRepository implements ProviderRepositoryInterface {
    */
   public function __construct(
     protected ClientInterface $httpClient,
-    ConfigFactoryInterface $config_factory,
+    protected ConfigFactoryInterface $configFactory,
     protected TimeInterface $time,
     KeyValueFactoryInterface $key_value_factory,
     LoggerChannelFactoryInterface $logger_factory,
     protected int $maxAge = 604800,
   ) {
-    $this->providersUrl = $config_factory->get('media.settings')->get('oembed_providers_url');
     $this->keyValue = $key_value_factory->get('media');
     $this->logger = $logger_factory->get('media');
   }
@@ -80,8 +72,9 @@ class ProviderRepository implements ProviderRepositoryInterface {
       return $stored['data'];
     }
 
+    $providers_url = $this->configFactory->get('media.settings')->get('oembed_providers_url');
     try {
-      $response = $this->httpClient->request('GET', $this->providersUrl);
+      $response = $this->httpClient->request('GET', $providers_url);
     }
     catch (ClientExceptionInterface  $e) {
       if (isset($stored['data'])) {
@@ -93,7 +86,7 @@ class ProviderRepository implements ProviderRepositoryInterface {
         return $stored['data'];
       }
       // We have no previous data and the request failed.
-      throw new ProviderException("Could not retrieve the oEmbed provider database from $this->providersUrl", NULL, $e);
+      throw new ProviderException("Could not retrieve the oEmbed provider database from $providers_url", NULL, $e);
     }
 
     $providers = Json::decode((string) $response->getBody());

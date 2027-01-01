@@ -7,7 +7,6 @@ namespace Drupal\announcements_feed;
 use Composer\Semver\Semver;
 use Drupal\Component\Serialization\Json;
 use Drupal\Core\Config\ConfigFactoryInterface;
-use Drupal\Core\Config\ImmutableConfig;
 use Drupal\Core\KeyValueStore\KeyValueExpirableFactoryInterface;
 use Drupal\Core\KeyValueStore\KeyValueStoreInterface;
 use Drupal\Core\Utility\Error;
@@ -22,13 +21,6 @@ use Psr\Log\LoggerInterface;
 final class AnnounceFetcher {
 
   /**
-   * The configuration settings of this module.
-   *
-   * @var \Drupal\Core\Config\ImmutableConfig
-   */
-  protected ImmutableConfig $config;
-
-  /**
    * The tempstore service.
    *
    * @var \Drupal\Core\KeyValueStore\KeyValueExpirableFactory
@@ -40,7 +32,7 @@ final class AnnounceFetcher {
    *
    * @param \GuzzleHttp\ClientInterface $httpClient
    *   The http client.
-   * @param \Drupal\Core\Config\ConfigFactoryInterface $config
+   * @param \Drupal\Core\Config\ConfigFactoryInterface $configFactory
    *   The config factory service.
    * @param \Drupal\Core\KeyValueStore\KeyValueExpirableFactoryInterface $temp_store
    *   The tempstore factory service.
@@ -51,12 +43,11 @@ final class AnnounceFetcher {
    */
   public function __construct(
     protected ClientInterface $httpClient,
-    ConfigFactoryInterface $config,
+    protected ConfigFactoryInterface $configFactory,
     KeyValueExpirableFactoryInterface $temp_store,
     protected LoggerInterface $logger,
     protected string $feedUrl,
   ) {
-    $this->config = $config->get('announcements_feed.settings');
     $this->tempStore = $temp_store->get('announcements_feed');
   }
 
@@ -155,12 +146,12 @@ final class AnnounceFetcher {
 
       // Save the raw decoded and filtered array to temp store.
       $this->tempStore->setWithExpire('announcements', $announcements,
-        $this->config->get('max_age'));
+        $this->configFactory->get('announcements_feed.settings')->get('max_age'));
     }
 
     // The drupal.org endpoint is sorted by created date in descending order.
     // We will limit the announcements based on the configuration limit.
-    $announcements = array_slice($announcements, 0, $this->config->get('limit') ?? 10);
+    $announcements = array_slice($announcements, 0, $this->configFactory->get('announcements_feed.settings')->get('limit') ?? 10);
 
     // For the remaining announcements, put all the featured announcements
     // before the rest.

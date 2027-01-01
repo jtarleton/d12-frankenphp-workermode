@@ -34,14 +34,8 @@ use Symfony\Component\Routing\Matcher\RequestMatcherInterface;
  * @see \Drupal\Core\Breadcrumb\BreadcrumbBuilderInterface
  */
 class PathBasedBreadcrumbBuilder implements BreadcrumbBuilderInterface {
-  use StringTranslationTrait;
 
-  /**
-   * Site config object.
-   *
-   * @var \Drupal\Core\Config\Config
-   */
-  protected $config;
+  use StringTranslationTrait;
 
   /**
    * The patch matcher service.
@@ -56,13 +50,12 @@ class PathBasedBreadcrumbBuilder implements BreadcrumbBuilderInterface {
     #[Autowire(service: 'router')]
     protected RequestMatcherInterface $router,
     protected InboundPathProcessorInterface $pathProcessor,
-    ConfigFactoryInterface $config_factory,
+    protected ConfigFactoryInterface $configFactory,
     protected TitleResolverInterface $titleResolver,
     protected AccountInterface $currentUser,
     protected CurrentPathStack $currentPath,
     ?PathMatcherInterface $path_matcher = NULL,
   ) {
-    $this->config = $config_factory->get('system.site');
     $this->pathMatcher = $path_matcher ?: \Drupal::service('path.matcher');
   }
 
@@ -96,7 +89,7 @@ class PathBasedBreadcrumbBuilder implements BreadcrumbBuilderInterface {
     $path_elements = explode('/', $path);
     $exclude = [];
     // Don't show a link to the front-page path.
-    $front = $this->config->get('page.front');
+    $front = $this->configFactory->get('system.site')->get('page.front');
     $exclude[$front] = TRUE;
     // /user is just a redirect, so skip it.
     // @todo Find a better way to deal with /user.

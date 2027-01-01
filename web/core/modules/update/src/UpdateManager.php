@@ -18,15 +18,9 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
  * Default implementation of UpdateManagerInterface.
  */
 class UpdateManager implements UpdateManagerInterface {
+
   use DependencySerializationTrait;
   use StringTranslationTrait;
-
-  /**
-   * The update settings.
-   *
-   * @var \Drupal\Core\Config\Config
-   */
-  protected $updateSettings;
 
   /**
    * An array of installed projects.
@@ -50,7 +44,7 @@ class UpdateManager implements UpdateManagerInterface {
   protected $availableReleasesTempStore;
 
   public function __construct(
-    ConfigFactoryInterface $config_factory,
+    protected ConfigFactoryInterface $configFactory,
     protected ModuleHandlerInterface $moduleHandler,
     protected UpdateProcessorInterface $updateProcessor,
     TranslationInterface $translation,
@@ -61,7 +55,6 @@ class UpdateManager implements UpdateManagerInterface {
     protected ThemeExtensionList $themeExtensionList,
     protected UpdateCalculator $updateCalculator,
   ) {
-    $this->updateSettings = $config_factory->get('update.settings');
     $this->stringTranslation = $translation;
     $this->keyValueStore = $key_value_expirable_factory->get('update');
     $this->availableReleasesTempStore = $key_value_expirable_factory->get('update_available_releases');
@@ -109,7 +102,7 @@ class UpdateManager implements UpdateManagerInterface {
         $project_info = new ProjectInfo();
         $project_info->processInfoList($this->projects, $module_data, 'module', TRUE);
         $project_info->processInfoList($this->projects, $theme_data, 'theme', TRUE);
-        if ($this->updateSettings->get('check.disabled_extensions')) {
+        if ($this->configFactory->get('update.settings')->get('check.disabled_extensions')) {
           $project_info->processInfoList($this->projects, $module_data, 'module', FALSE);
           $project_info->processInfoList($this->projects, $theme_data, 'theme', FALSE);
         }

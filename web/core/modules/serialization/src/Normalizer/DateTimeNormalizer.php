@@ -33,21 +33,12 @@ class DateTimeNormalizer extends NormalizerBase implements DenormalizerInterface
   ];
 
   /**
-   * The system's date configuration.
-   *
-   * @var \Drupal\Core\Config\ImmutableConfig
-   */
-  protected $systemDateConfig;
-
-  /**
    * Constructs a new DateTimeNormalizer instance.
    *
-   * @param \Drupal\Core\Config\ConfigFactoryInterface $config_factory
+   * @param \Drupal\Core\Config\ConfigFactoryInterface $configFactory
    *   A config factory for retrieving required config objects.
    */
-  public function __construct(ConfigFactoryInterface $config_factory) {
-    $this->systemDateConfig = $config_factory->get('system.date');
-  }
+  public function __construct(protected ConfigFactoryInterface $configFactory) {}
 
   /**
    * Normalizes data into a set of arrays/scalars.
@@ -88,7 +79,7 @@ class DateTimeNormalizer extends NormalizerBase implements DenormalizerInterface
    *   The timezone to use.
    */
   protected function getNormalizationTimezone() {
-    $default_site_timezone = $this->systemDateConfig->get('timezone.default');
+    $default_site_timezone = $this->configFactory->get('system.date')->get('timezone.default');
     return new \DateTimeZone($default_site_timezone);
   }
 

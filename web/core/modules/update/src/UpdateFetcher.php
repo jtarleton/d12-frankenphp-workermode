@@ -22,29 +22,12 @@ class UpdateFetcher implements UpdateFetcherInterface {
    */
   const UPDATE_DEFAULT_URL = 'https://updates.drupal.org/release-history';
 
-  /**
-   * The fetch URL configured in the update settings.
-   *
-   * @var string
-   */
-  protected $fetchUrl;
-
-  /**
-   * The update settings.
-   *
-   * @var \Drupal\Core\Config\Config
-   */
-  protected $updateSettings;
-
   public function __construct(
-    ConfigFactoryInterface $config_factory,
+    protected ConfigFactoryInterface $configFactory,
     protected ClientInterface $httpClient,
     #[Autowire(service: 'logger.channel.update')]
     protected LoggerInterface $logger,
-  ) {
-    $this->fetchUrl = $config_factory->get('update.settings')->get('fetch.url');
-    $this->updateSettings = $config_factory->get('update.settings');
-  }
+  ) {}
 
   /**
    * {@inheritdoc}
@@ -117,7 +100,7 @@ class UpdateFetcher implements UpdateFetcherInterface {
       $url = $project['info']['project status url'];
     }
     else {
-      $url = $this->fetchUrl;
+      $url = $this->configFactory->get('update.settings')->get('fetch.url');
       if (empty($url)) {
         $url = static::UPDATE_DEFAULT_URL;
       }

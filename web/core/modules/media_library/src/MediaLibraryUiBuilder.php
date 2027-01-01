@@ -25,18 +25,11 @@ class MediaLibraryUiBuilder {
   use StringTranslationTrait;
 
   /**
-   * The currently active request object.
-   *
-   * @var \Symfony\Component\HttpFoundation\Request
-   */
-  protected $request;
-
-  /**
    * Constructs a MediaLibraryUiBuilder instance.
    *
    * @param \Drupal\Core\Entity\EntityTypeManagerInterface $entityTypeManager
    *   The entity type manager.
-   * @param \Symfony\Component\HttpFoundation\RequestStack $request_stack
+   * @param \Symfony\Component\HttpFoundation\RequestStack $requestStack
    *   The request stack.
    * @param \Drupal\views\ViewExecutableFactory $viewsExecutableFactory
    *   The views executable factory.
@@ -47,13 +40,11 @@ class MediaLibraryUiBuilder {
    */
   public function __construct(
     protected EntityTypeManagerInterface $entityTypeManager,
-    RequestStack $request_stack,
+    protected RequestStack $requestStack,
     protected ViewExecutableFactory $viewsExecutableFactory,
     protected FormBuilderInterface $formBuilder,
     protected OpenerResolverInterface $openerResolver,
-  ) {
-    $this->request = $request_stack->getCurrentRequest();
-  }
+  ) {}
 
   /**
    * Get media library dialog options.
@@ -84,7 +75,7 @@ class MediaLibraryUiBuilder {
    */
   public function buildUi(?MediaLibraryState $state = NULL) {
     if (!$state) {
-      $state = MediaLibraryState::fromRequest($this->request);
+      $state = MediaLibraryState::fromRequest($this->requestStack->getCurrentRequest());
     }
     // When navigating to a media type through the vertical tabs, we only want
     // to load the changed library content. This is not only more efficient, but
@@ -153,7 +144,7 @@ class MediaLibraryUiBuilder {
   public function checkAccess(AccountInterface $account, ?MediaLibraryState $state = NULL) {
     if (!$state) {
       try {
-        $state = MediaLibraryState::fromRequest($this->request);
+        $state = MediaLibraryState::fromRequest($this->requestStack->getCurrentRequest());
       }
       catch (BadRequestHttpException $e) {
         return AccessResult::forbidden($e->getMessage());

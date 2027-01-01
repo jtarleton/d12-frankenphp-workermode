@@ -27,13 +27,6 @@ final class SecurityAdvisoriesFetcher {
   protected const ADVISORIES_JSON_EXPIRABLE_KEY = 'advisories_response';
 
   /**
-   * The 'system.advisories' configuration.
-   *
-   * @var \Drupal\Core\Config\ImmutableConfig
-   */
-  protected $config;
-
-  /**
    * The expirable key/value store for the advisories JSON response.
    *
    * @var \Drupal\Core\KeyValueStore\KeyValueStoreExpirableInterface
@@ -48,7 +41,7 @@ final class SecurityAdvisoriesFetcher {
   protected $extensionLists = [];
 
   public function __construct(
-    ConfigFactoryInterface $config_factory,
+    protected ConfigFactoryInterface $configFactory,
     #[Autowire(service: 'keyvalue.expirable')]
     KeyValueExpirableFactoryInterface $key_value_factory,
     protected ClientInterface $httpClient,
@@ -58,7 +51,6 @@ final class SecurityAdvisoriesFetcher {
     #[Autowire(service: 'logger.channel.system')]
     protected LoggerInterface $logger,
   ) {
-    $this->config = $config_factory->get('system.advisories');
     $this->keyValueExpirable = $key_value_factory->get('system');
     $this->extensionLists['module'] = $module_list;
     $this->extensionLists['theme'] = $theme_list;
@@ -94,7 +86,7 @@ final class SecurityAdvisoriesFetcher {
         return NULL;
       }
       $response = $this->doRequest($timeout);
-      $interval_seconds = $this->config->get('interval_hours') * 60 * 60;
+      $interval_seconds = $this->configFactory->get('system.advisories')->get('interval_hours') * 60 * 60;
       $json_payload = Json::decode($response);
       if (is_array($json_payload)) {
         // Only store and use the response if it could be successfully

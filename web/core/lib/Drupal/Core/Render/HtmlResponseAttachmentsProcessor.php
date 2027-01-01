@@ -34,16 +34,9 @@ use Symfony\Component\HttpFoundation\RequestStack;
  */
 class HtmlResponseAttachmentsProcessor implements AttachmentsResponseProcessorInterface {
 
-  /**
-   * A config object for the system performance configuration.
-   *
-   * @var \Drupal\Core\Config\Config
-   */
-  protected $config;
-
   public function __construct(
     protected AssetResolverInterface $assetResolver,
-    ConfigFactoryInterface $config_factory,
+    protected ConfigFactoryInterface $configFactory,
     protected AssetCollectionRendererInterface $cssCollectionRenderer,
     protected AssetCollectionRendererInterface $jsCollectionRenderer,
     protected RequestStack $requestStack,
@@ -51,9 +44,7 @@ class HtmlResponseAttachmentsProcessor implements AttachmentsResponseProcessorIn
     protected ModuleHandlerInterface $moduleHandler,
     protected LanguageManagerInterface $languageManager,
     protected FileUrlGeneratorInterface $fileUrlGenerator,
-  ) {
-    $this->config = $config_factory->get('system.performance');
-  }
+  ) {}
 
   /**
    * {@inheritdoc}
@@ -287,14 +278,14 @@ class HtmlResponseAttachmentsProcessor implements AttachmentsResponseProcessorIn
     // Print styles - if present.
     if (isset($placeholders['styles'])) {
       // Optimize CSS if necessary, but only during normal site operation.
-      $optimize_css = !$maintenance_mode && $this->config->get('css.preprocess');
+      $optimize_css = !$maintenance_mode && $this->configFactory->get('system.performance')->get('css.preprocess');
       $variables['styles'] = $this->cssCollectionRenderer->render($this->assetResolver->getCssAssets($assets, $optimize_css, $this->languageManager->getCurrentLanguage()));
     }
 
     // Print scripts - if any are present.
     if (isset($placeholders['scripts']) || isset($placeholders['scripts_bottom'])) {
       // Optimize JS if necessary, but only during normal site operation.
-      $optimize_js = !$maintenance_mode && $this->config->get('js.preprocess');
+      $optimize_js = !$maintenance_mode && $this->configFactory->get('system.performance')->get('js.preprocess');
       [$js_assets_header, $js_assets_footer] = $this->assetResolver->getJsAssets($assets, $optimize_js, $this->languageManager->getCurrentLanguage());
       $variables['scripts'] = $this->jsCollectionRenderer->render($js_assets_header);
       $variables['scripts_bottom'] = $this->jsCollectionRenderer->render($js_assets_footer);

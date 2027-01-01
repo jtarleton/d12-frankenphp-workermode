@@ -23,13 +23,6 @@ use Symfony\Component\HttpFoundation\RequestStack;
 class AjaxResponseAttachmentsProcessor implements AttachmentsResponseProcessorInterface {
 
   /**
-   * A config object for the system performance configuration.
-   *
-   * @var \Drupal\Core\Config\Config
-   */
-  protected $config;
-
-  /**
    * Constructs an AjaxResponseAttachmentsProcessor object.
    *
    * @param \Drupal\Core\Asset\AssetResolverInterface $assetResolver
@@ -58,9 +51,7 @@ class AjaxResponseAttachmentsProcessor implements AttachmentsResponseProcessorIn
     protected RendererInterface $renderer,
     protected ModuleHandlerInterface $moduleHandler,
     protected LanguageManagerInterface $languageManager,
-  ) {
-    $this->config = $config_factory->get('system.performance');
-  }
+  ) {}
 
   /**
    * {@inheritdoc}
@@ -93,8 +84,8 @@ class AjaxResponseAttachmentsProcessor implements AttachmentsResponseProcessorIn
     $maintenance_mode = defined('MAINTENANCE_MODE') || \Drupal::state()->get('system.maintenance_mode');
 
     // Aggregate CSS/JS if necessary, but only during normal site operation.
-    $optimize_css = !$maintenance_mode && $this->config->get('css.preprocess');
-    $optimize_js = !$maintenance_mode && $this->config->get('js.preprocess');
+    $optimize_css = !$maintenance_mode && $this->config_factory->get('system.performance')->get('css.preprocess');
+    $optimize_js = !$maintenance_mode && $this->config_factory->get('system.performance')->get('js.preprocess');
 
     $attachments = $response->getAttachments();
 

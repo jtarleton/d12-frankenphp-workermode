@@ -13,14 +13,8 @@ use Psr\Log\LoggerInterface;
  * Redirects logging messages to syslog.
  */
 class SysLog implements LoggerInterface {
-  use RfcLoggerTrait;
 
-  /**
-   * A configuration object containing syslog settings.
-   *
-   * @var \Drupal\Core\Config\Config
-   */
-  protected $config;
+  use RfcLoggerTrait;
 
   /**
    * Stores whether there is a system logger connection opened or not.
@@ -32,17 +26,15 @@ class SysLog implements LoggerInterface {
   /**
    * Constructs a SysLog object.
    *
-   * @param \Drupal\Core\Config\ConfigFactoryInterface $config_factory
+   * @param \Drupal\Core\Config\ConfigFactoryInterface $configFactory
    *   The configuration factory object.
    * @param \Drupal\Core\Logger\LogMessageParserInterface $parser
    *   The parser to use when extracting message variables.
    */
   public function __construct(
-    ConfigFactoryInterface $config_factory,
+    protected ConfigFactoryInterface $configFactory,
     protected LogMessageParserInterface $parser,
-  ) {
-    $this->config = $config_factory->get('syslog.settings');
-  }
+  ) {}
 
   /**
    * Opens a connection to the system logger.
@@ -50,8 +42,8 @@ class SysLog implements LoggerInterface {
   protected function openConnection() {
     if (!$this->connectionOpened) {
       // Do not connect if identity or facility are not configured.
-      $identity = $this->config->get('identity');
-      $facility = $this->config->get('facility');
+      $identity = $this->configFactory->get('syslog.settings')->get('identity');
+      $facility = $this->configFactory->get('syslog.settings')->get('facility');
       if ($identity === NULL || $facility === NULL) {
         return;
       }
@@ -65,7 +57,7 @@ class SysLog implements LoggerInterface {
   public function log($level, string|\Stringable $message, array $context = []): void {
     global $base_url;
 
-    $format = $this->config->get('format');
+    $format = $this->configFactory->get('syslog.settings')->get('format');
     // If no format is configured then a message will not be written to syslog
     // so return early. This occurs during installation of the syslog module
     // before configuration has been written.

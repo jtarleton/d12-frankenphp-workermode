@@ -17,13 +17,6 @@ use Drupal\Core\Queue\QueueFactory;
 class UpdateProcessor implements UpdateProcessorInterface {
 
   /**
-   * The update settings.
-   *
-   * @var \Drupal\Core\Config\Config
-   */
-  protected $updateSettings;
-
-  /**
    * The update fetch queue.
    *
    * @var \Drupal\Core\Queue\QueueInterface
@@ -66,7 +59,7 @@ class UpdateProcessor implements UpdateProcessorInterface {
   /**
    * Constructs an UpdateProcessor.
    *
-   * @param \Drupal\Core\Config\ConfigFactoryInterface $config_factory
+   * @param \Drupal\Core\Config\ConfigFactoryInterface $configFactory
    *   The config factory.
    * @param \Drupal\Core\Queue\QueueFactory $queue_factory
    *   The queue factory.
@@ -84,7 +77,7 @@ class UpdateProcessor implements UpdateProcessorInterface {
    *   The time service.
    */
   public function __construct(
-    ConfigFactoryInterface $config_factory,
+    protected ConfigFactoryInterface $configFactory,
     QueueFactory $queue_factory,
     protected UpdateFetcherInterface $updateFetcher,
     protected StateInterface $stateStore,
@@ -93,7 +86,6 @@ class UpdateProcessor implements UpdateProcessorInterface {
     KeyValueExpirableFactoryInterface $key_value_expirable_factory,
     protected TimeInterface $time,
   ) {
-    $this->updateSettings = $config_factory->get('update.settings');
     $this->fetchQueue = $queue_factory->get('update_fetch_tasks');
     $this->tempStore = $key_value_expirable_factory->get('update');
     $this->fetchTaskStore = $key_value_factory->get('update_fetch_task');
@@ -120,7 +112,7 @@ class UpdateProcessor implements UpdateProcessorInterface {
    * {@inheritdoc}
    */
   public function fetchData() {
-    $end = time() + $this->updateSettings->get('fetch.timeout');
+    $end = time() + $this->configFactory->get('update.settings')->get('fetch.timeout');
     if ($this->fetchQueue->numberOfItems()) {
       // Delete any stored project data as that needs refreshing when
       // \Drupal\update\UpdateManagerInterface::calculateProjectData()
@@ -147,7 +139,7 @@ class UpdateProcessor implements UpdateProcessorInterface {
       $this->failed = $this->tempStore->get('fetch_failures');
     }
 
-    $max_fetch_attempts = $this->updateSettings->get('fetch.max_attempts');
+    $max_fetch_attempts = $this->configFactory->get('update.settings')->get('fetch.max_attempts');
 
     $success = FALSE;
     $available = [];
@@ -177,7 +169,7 @@ class UpdateProcessor implements UpdateProcessorInterface {
       }
     }
 
-    $frequency = $this->updateSettings->get('check.interval_days');
+    $frequency = $this->configFactory->get('update.settings')->get('check.interval_days');
     $available['last_fetch'] = $this->time->getRequestTime() + $request_time_difference;
     $this->availableReleasesTempStore->setWithExpire($project_name, $available, $request_time_difference + (60 * 60 * 24 * $frequency));
 

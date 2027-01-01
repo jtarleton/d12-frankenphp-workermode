@@ -15,26 +15,17 @@ use Symfony\Component\Routing\RouteCollection;
 class ReadOnlyModeMethodFilter implements FilterInterface {
 
   /**
-   * Whether JSON:API's read-only mode is enabled.
-   *
-   * @var bool
-   */
-  protected $readOnlyModeIsEnabled;
-
-  /**
    * ReadOnlyModeMethodFilter constructor.
    *
    * @param \Drupal\Core\Routing\FilterInterface $inner
    *   The decorated method filter.
-   * @param \Drupal\Core\Config\ConfigFactoryInterface $config_factory
+   * @param \Drupal\Core\Config\ConfigFactoryInterface $configFactory
    *   The configuration factory.
    */
   public function __construct(
     protected FilterInterface $inner,
-    ConfigFactoryInterface $config_factory,
-  ) {
-    $this->readOnlyModeIsEnabled = $config_factory->get('jsonapi.settings')->get('read_only');
-  }
+    protected ConfigFactoryInterface $configFactory,
+  ) {}
 
   /**
    * {@inheritdoc}
@@ -48,7 +39,7 @@ class ReadOnlyModeMethodFilter implements FilterInterface {
     $all_supported_methods = array_merge(...$all_supported_methods);
     $collection = $this->inner->filter($collection, $request);
 
-    if (!$this->readOnlyModeIsEnabled) {
+    if (!$this->configFactory->get('jsonapi.settings')->get('read_only')) {
       return $collection;
     }
 
