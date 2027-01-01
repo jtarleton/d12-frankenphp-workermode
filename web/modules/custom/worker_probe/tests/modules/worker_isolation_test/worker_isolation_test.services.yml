@@ -1,4 +1,8 @@
 services:
+  worker_isolation_test.request_ending:
+    class: Drupal\worker_isolation_test\RequestEnding
+    tags:
+      - { name: event_subscriber }
   worker_isolation_test.middleware:
     class: Drupal\worker_isolation_test\IsolationMiddleware
     arguments: ['@service_container']

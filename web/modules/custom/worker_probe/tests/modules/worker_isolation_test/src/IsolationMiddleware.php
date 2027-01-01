@@ -7,6 +7,7 @@ namespace Drupal\worker_isolation_test;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\ServiceUnavailableHttpException;
 use Symfony\Component\HttpKernel\HttpKernelInterface;
 
 /**
@@ -59,13 +60,24 @@ final class IsolationMiddleware implements HttpKernelInterface {
       unset($batch);
     }
 
+    if ($fault === 'late') {
+      RequestEnding::runLate();
+    }
+
+    $escape = $request->headers->get('X-Isolation-Escape');
+    if ($escape === 'before') {
+      throw new \Error('Deliberate failure before the HTTP kernel.');
+    }
     $response = $this->httpKernel->handle($request, $type, $catch);
 
     self::$keptBatch = $fault === 'batch' ? batch_get() : NULL;
-    if ($request->headers->has('X-Isolation-Escape')) {
-      // Escapes the kernel, so the runner never calls terminate().
-      throw new \Error('Deliberate failure outside of the HTTP kernel.');
-    }
+    // These are thrown outside of the HTTP kernel, which does not catch them.
+    match ($escape) {
+      NULL => NULL,
+      'exception' => throw new \RuntimeException('Deliberate exception outside of the HTTP kernel.'),
+      'http' => throw new ServiceUnavailableHttpException(NULL, 'Deliberate HTTP exception.'),
+      default => throw new \Error('Deliberate failure outside of the HTTP kernel.'),
+    };
     $response->headers->add([
       'X-Isolation-Boot' => self::$boot,
       'X-Isolation-Count' => self::$count,

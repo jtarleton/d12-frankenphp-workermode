@@ -149,13 +149,14 @@ abstract class WorkerIsolationTestBase extends BrowserTestBase {
    *   (optional) Request options.
    * @param string $method
    *   (optional) The HTTP method.
-   * @param bool $replaced
-   *   (optional) Whether the previous request ended the worker on purpose.
+   * @param bool|null $replaced
+   *   (optional) Whether the previous request ended the worker on purpose, or
+   *   NULL to accept both.
    *
    * @return \Psr\Http\Message\ResponseInterface
    *   The response.
    */
-  protected function send(Client $visitor, string $who, string $path, array $options = [], string $method = 'GET', bool $replaced = FALSE): ResponseInterface {
+  protected function send(Client $visitor, string $who, string $path, array $options = [], string $method = 'GET', ?bool $replaced = FALSE): ResponseInterface {
     $correlation = $who . '-' . count($this->trace);
     $options['headers'] = ($options['headers'] ?? []) + [
       'User-Agent' => drupal_generate_test_ua($this->databasePrefix),
@@ -173,7 +174,7 @@ abstract class WorkerIsolationTestBase extends BrowserTestBase {
     }
     $this->assertSame($correlation, $response->getHeaderLine('X-Isolation-Correlation'));
     $this->assertSame((string) (int) self::isWorker(), $response->getHeaderLine('X-Isolation-Worker'));
-    if ($this->lastWorker) {
+    if ($this->lastWorker && (!self::isWorker() || $replaced !== NULL)) {
       if (self::isWorker() && !$replaced) {
         $this->assertSame($this->lastWorker['boot'], $worker['boot'], 'The worker was reused.');
         $this->assertGreaterThan($this->lastWorker['count'], $worker['count']);

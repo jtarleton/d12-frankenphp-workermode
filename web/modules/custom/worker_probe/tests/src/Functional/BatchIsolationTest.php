@@ -121,11 +121,12 @@ class BatchIsolationTest extends WorkerIsolationTestBase {
   }
 
   /**
-   * An error escapes the kernel, so that it does not terminate the request.
+   * An error escapes the HTTP kernel, so that the worker is replaced.
    */
   private function escape(string $a, string $b): void {
     $id = $this->start($this->a, 'A', $a);
     $this->send($this->a, 'A', "/batch?id=$id&op=do&_format=json", ['headers' => ['X-Isolation-Escape' => '1']], 'POST');
+    $this->send($this->visitor(), 'B', '/worker-isolation/observe', replaced: TRUE);
     $this->probe($a, $b, $id);
     $this->resume($this->a, 'A', $a, $id, $this->uid);
   }
