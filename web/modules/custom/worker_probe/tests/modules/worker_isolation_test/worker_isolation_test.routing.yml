@@ -18,3 +18,23 @@ worker_isolation_test.ending:
   defaults: { _controller: '\Drupal\worker_isolation_test\RequestEnding::end' }
   options: { no_cache: TRUE }
   requirements: { _access: 'TRUE' }
+worker_isolation_test.state:
+  path: '/worker-isolation/state'
+  defaults: { _controller: '\Drupal\worker_isolation_test\Controller\StateController::state' }
+  options: { no_cache: TRUE }
+  requirements: { _access: 'TRUE' }
+worker_isolation_test.workspace:
+  path: '/worker-isolation/workspace/{id}'
+  defaults: { _controller: '\Drupal\worker_isolation_test\Controller\StateController::workspace' }
+  options: { no_cache: TRUE }
+  requirements: { _permission: 'administer workspaces' }
+worker_isolation_test.rename:
+  path: '/worker-isolation/rename/{node}'
+  defaults: { _controller: '\Drupal\worker_isolation_test\Controller\StateController::rename' }
+  options: { no_cache: TRUE, parameters: { node: { type: 'entity:node' } } }
+  requirements: { _permission: 'administer nodes', node: '\d+' }
+worker_isolation_test.node:
+  path: '/worker-isolation/node/{node}'
+  defaults: { _controller: '\Drupal\worker_isolation_test\Controller\StateController::node' }
+  options: { no_cache: TRUE, parameters: { node: { type: 'entity:node' } } }
+  requirements: { _access: 'TRUE', node: '\d+' }
