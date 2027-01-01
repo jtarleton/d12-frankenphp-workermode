@@ -572,16 +572,16 @@ function _batch_populate_queue(&$batch, $set_id): void {
 /**
  * Returns a queue object for a batch set.
  *
- * @param string[][] $batch_set
- *   The batch set.
+ * @param string[][]|null $batch_set
+ *   The batch set, or NULL to forget all queue objects.
  *
  * @return \Drupal\Core\Queue\QueueInterface|null
- *   The queue object.
+ *   The queue object, or NULL if there is none.
  */
 function _batch_queue($batch_set) {
   static $queues;
 
-  if (!isset($queues)) {
+  if (!isset($queues) || $batch_set === NULL) {
     $queues = [];
   }
 

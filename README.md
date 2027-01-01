@@ -42,6 +42,7 @@ Run `git log 4ebb9d4f..main` for the source and purpose of each one.
 - 12 merge requests from drupal.org, by ptmkenny and mglaman.
 - 7 patches from [ptmkenny/drupal_frankenphp_worker_mode](https://github.com/ptmkenny/drupal_frankenphp_worker_mode).
 - 3 custom patches: default admin theme, dynamic page cache and navigation.
+- A fix that keeps a batch and its queue from reaching the next request.
 - An implementation of [#3626107](https://www.drupal.org/project/drupal/issues/3626107), a lock fix and a test update. `patches/3626107-reset-services.patch` is the version for unmodified core.
 
 The custom changes were made with AI assistance (Claude).
