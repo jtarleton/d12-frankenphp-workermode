@@ -9,11 +9,12 @@ use Drupal\Core\Extension\ExtensionPathResolver;
 use Drupal\Core\Installer\InstallerKernel;
 use Drupal\Core\Recipe\RecipeRunner;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
+use Symfony\Contracts\Service\ResetInterface;
 
 /**
  * The config installer.
  */
-class ConfigInstaller implements ConfigInstallerInterface {
+class ConfigInstaller implements ConfigInstallerInterface, ResetInterface {
 
   /**
    * The active configuration storages, keyed by collection.
@@ -458,6 +459,14 @@ class ConfigInstaller implements ConfigInstallerInterface {
     }
     $this->isSyncing = $status;
     return $this;
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function reset(): void {
+    // An installation that failed does not restore these.
+    $this->setSyncing(FALSE);
   }
 
   /**

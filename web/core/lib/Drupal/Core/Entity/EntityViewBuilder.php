@@ -557,6 +557,16 @@ class EntityViewBuilder extends EntityHandlerBase implements EntityHandlerInterf
   }
 
   /**
+   * Forgets the entities that an earlier request did not finish to render.
+   *
+   * @internal
+   *   Called by the kernel before the next request of a persistent worker.
+   */
+  public static function resetRecursiveRenderProtection(): void {
+    self::$recursionKeys = [];
+  }
+
+  /**
    * Generates a key for an entity render array for recursion protection.
    *
    * @param array $build

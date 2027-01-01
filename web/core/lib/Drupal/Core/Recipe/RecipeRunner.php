@@ -52,12 +52,16 @@ final class RecipeRunner {
    */
   public static function processRecipe(Recipe $recipe): void {
     $set_is_applying = static::tryToSetIsApplying();
-    static::processRecipes($recipe->recipes);
-    static::processInstall($recipe->install, $recipe->config->getConfigStorage());
-    static::processConfiguration($recipe);
-    static::processContent($recipe->content);
-    if ($set_is_applying) {
-      static::$isApplying = FALSE;
+    try {
+      static::processRecipes($recipe->recipes);
+      static::processInstall($recipe->install, $recipe->config->getConfigStorage());
+      static::processConfiguration($recipe);
+      static::processContent($recipe->content);
+    }
+    finally {
+      if ($set_is_applying) {
+        static::$isApplying = FALSE;
+      }
     }
     static::triggerEvent($recipe);
   }
@@ -315,46 +319,50 @@ final class RecipeRunner {
       throw new \InvalidArgumentException('No modules provided.');
     }
     $set_is_applying = static::tryToSetIsApplying();
-    if ($recipeConfigStorage instanceof Recipe) {
-      $recipeConfigStorage = $recipeConfigStorage->config->getConfigStorage();
+    try {
+      if ($recipeConfigStorage instanceof Recipe) {
+        $recipeConfigStorage = $recipeConfigStorage->config->getConfigStorage();
+      }
+      // Disable configuration entity install but use the config directories
+      // from the modules.
+      \Drupal::service('config.installer')->setSyncing(TRUE);
+
+      // Allow the recipe to override simple configuration from the modules.
+      $storage = new RecipeOverrideConfigStorage(
+        $recipeConfigStorage,
+        // Allow the ConfigInstaller to read all the config directories of the
+        // modules being installed.
+        RecipeMultipleModulesConfigStorage::createFromModuleList(
+          $modules,
+          \Drupal::service('extension.list.module'),
+        )
+      );
+
+      \Drupal::service('config.installer')->setSourceStorage($storage);
+
+      \Drupal::service('module_installer')->install($modules);
+      \Drupal::service('config.installer')->setSyncing(FALSE);
+
+      $module_list = \Drupal::service('extension.list.module');
+      $module_names = array_map($module_list->getName(...), $modules);
+      $context['message'] = new PluralTranslatableMarkup(
+        count($modules),
+        'Installed %modules module.',
+        'Installed @count modules: %modules.',
+        ['%modules' => implode(', ', $module_names)],
+      );
+
+      if (isset($context['results']['module'])) {
+        $context['results']['module'] = array_merge($context['results']['module'], $modules);
+      }
+      else {
+        $context['results']['module'] = $modules;
+      }
     }
-    // Disable configuration entity install but use the config directories from
-    // the modules.
-    \Drupal::service('config.installer')->setSyncing(TRUE);
-
-    // Allow the recipe to override simple configuration from the modules.
-    $storage = new RecipeOverrideConfigStorage(
-      $recipeConfigStorage,
-      // Allow the ConfigInstaller to read all the config directories of the
-      // modules being installed.
-      RecipeMultipleModulesConfigStorage::createFromModuleList(
-        $modules,
-        \Drupal::service('extension.list.module'),
-      )
-    );
-
-    \Drupal::service('config.installer')->setSourceStorage($storage);
-
-    \Drupal::service('module_installer')->install($modules);
-    \Drupal::service('config.installer')->setSyncing(FALSE);
-
-    $module_list = \Drupal::service('extension.list.module');
-    $module_names = array_map($module_list->getName(...), $modules);
-    $context['message'] = new PluralTranslatableMarkup(
-      count($modules),
-      'Installed %modules module.',
-      'Installed @count modules: %modules.',
-      ['%modules' => implode(', ', $module_names)],
-    );
-
-    if (isset($context['results']['module'])) {
-      $context['results']['module'] = array_merge($context['results']['module'], $modules);
-    }
-    else {
-      $context['results']['module'] = $modules;
-    }
-    if ($set_is_applying) {
-      static::$isApplying = FALSE;
+    finally {
+      if ($set_is_applying) {
+        static::$isApplying = FALSE;
+      }
     }
   }
 
@@ -370,25 +378,29 @@ final class RecipeRunner {
    */
   public static function installTheme(string $theme, StorageInterface|Recipe $recipeConfigStorage, ?array &$context = NULL): void {
     $set_is_applying = static::tryToSetIsApplying();
-    if ($recipeConfigStorage instanceof Recipe) {
-      $recipeConfigStorage = $recipeConfigStorage->config->getConfigStorage();
-    }
-    // Disable configuration entity install.
-    \Drupal::service('config.installer')->setSyncing(TRUE);
-    $default_install_path = \Drupal::service('extension.list.theme')->get($theme)->getPath() . '/' . InstallStorage::CONFIG_INSTALL_DIRECTORY;
-    // Allow the recipe to override simple configuration from the theme.
-    $storage = new RecipeOverrideConfigStorage(
-      $recipeConfigStorage,
-      new FileStorage($default_install_path)
-    );
-    \Drupal::service('config.installer')->setSourceStorage($storage);
+    try {
+      if ($recipeConfigStorage instanceof Recipe) {
+        $recipeConfigStorage = $recipeConfigStorage->config->getConfigStorage();
+      }
+      // Disable configuration entity install.
+      \Drupal::service('config.installer')->setSyncing(TRUE);
+      $default_install_path = \Drupal::service('extension.list.theme')->get($theme)->getPath() . '/' . InstallStorage::CONFIG_INSTALL_DIRECTORY;
+      // Allow the recipe to override simple configuration from the theme.
+      $storage = new RecipeOverrideConfigStorage(
+        $recipeConfigStorage,
+        new FileStorage($default_install_path)
+      );
+      \Drupal::service('config.installer')->setSourceStorage($storage);
 
-    \Drupal::service('theme_installer')->install([$theme]);
-    \Drupal::service('config.installer')->setSyncing(FALSE);
-    $context['message'] = t('Installed %theme theme.', ['%theme' => \Drupal::service('extension.list.theme')->getName($theme)]);
-    $context['results']['theme'][] = $theme;
-    if ($set_is_applying) {
-      static::$isApplying = FALSE;
+      \Drupal::service('theme_installer')->install([$theme]);
+      \Drupal::service('config.installer')->setSyncing(FALSE);
+      $context['message'] = t('Installed %theme theme.', ['%theme' => \Drupal::service('extension.list.theme')->getName($theme)]);
+      $context['results']['theme'][] = $theme;
+    }
+    finally {
+      if ($set_is_applying) {
+        static::$isApplying = FALSE;
+      }
     }
   }
 
@@ -402,11 +414,15 @@ final class RecipeRunner {
    */
   public static function installConfig(Recipe $recipe, ?array &$context = NULL): void {
     $set_is_applying = static::tryToSetIsApplying();
-    static::processConfiguration($recipe);
-    $context['message'] = t('Installed configuration for %recipe recipe.', ['%recipe' => $recipe->name]);
-    $context['results']['config'][] = $recipe->name;
-    if ($set_is_applying) {
-      static::$isApplying = FALSE;
+    try {
+      static::processConfiguration($recipe);
+      $context['message'] = t('Installed configuration for %recipe recipe.', ['%recipe' => $recipe->name]);
+      $context['results']['config'][] = $recipe->name;
+    }
+    finally {
+      if ($set_is_applying) {
+        static::$isApplying = FALSE;
+      }
     }
   }
 
@@ -420,11 +436,15 @@ final class RecipeRunner {
    */
   public static function installContent(Recipe $recipe, ?array &$context = NULL): void {
     $set_is_applying = static::tryToSetIsApplying();
-    static::processContent($recipe->content);
-    $context['message'] = t('Created content for %recipe recipe.', ['%recipe' => $recipe->name]);
-    $context['results']['content'][] = $recipe->name;
-    if ($set_is_applying) {
-      static::$isApplying = FALSE;
+    try {
+      static::processContent($recipe->content);
+      $context['message'] = t('Created content for %recipe recipe.', ['%recipe' => $recipe->name]);
+      $context['results']['content'][] = $recipe->name;
+    }
+    finally {
+      if ($set_is_applying) {
+        static::$isApplying = FALSE;
+      }
     }
   }
 

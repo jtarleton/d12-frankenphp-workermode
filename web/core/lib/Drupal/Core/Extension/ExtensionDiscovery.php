@@ -95,6 +95,16 @@ class ExtensionDiscovery {
   }
 
   /**
+   * Forgets the extensions that were found in the file system.
+   *
+   * @internal
+   *   Called by the kernel before the next request of a persistent worker.
+   */
+  public static function resetFiles(): void {
+    static::$files = [];
+  }
+
+  /**
    * Discovers available extensions of a given type.
    *
    * Finds all extensions (modules, themes, etc) that exist on the site. It

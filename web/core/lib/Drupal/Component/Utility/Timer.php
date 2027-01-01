@@ -80,4 +80,14 @@ class Timer {
     return static::$timers[$name];
   }
 
+  /**
+   * Removes all timers.
+   *
+   * @internal
+   *   Called by the kernel before the next request of a persistent worker.
+   */
+  public static function reset(): void {
+    static::$timers = [];
+  }
+
 }

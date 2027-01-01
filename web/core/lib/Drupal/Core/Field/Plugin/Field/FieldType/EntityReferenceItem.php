@@ -396,11 +396,14 @@ class EntityReferenceItem extends EntityReferenceItemBase implements OptionsProv
       // Mark this as an attempt at generation.
       $recursion_tracker[$key] = TRUE;
 
-      // Mark the sample entity as being a preview.
-      $values['entity'] = $entity_storage->createWithSampleValues($bundle, ['in_preview' => TRUE]);
-
-      // Remove the indicator once the entity is successfully generated.
-      unset($recursion_tracker[$key]);
+      try {
+        // Mark the sample entity as being a preview.
+        $values['entity'] = $entity_storage->createWithSampleValues($bundle, ['in_preview' => TRUE]);
+      }
+      finally {
+        // Remove the indicator once the attempt is over.
+        unset($recursion_tracker[$key]);
+      }
       return $values;
     }
   }

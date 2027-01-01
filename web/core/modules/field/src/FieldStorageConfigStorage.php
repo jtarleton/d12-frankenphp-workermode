@@ -15,6 +15,7 @@ use Drupal\Core\Language\LanguageManagerInterface;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\Extension\ModuleHandlerInterface;
+use Drupal\field\Entity\FieldStorageConfig;
 
 /**
  * Storage handler for "field storage" configuration entities.
@@ -80,6 +81,19 @@ class FieldStorageConfigStorage extends ConfigEntityStorage {
       $container->get('entity_field.deleted_fields_repository'),
       $container->get('entity.memory_cache')
     );
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function delete(array $entities): void {
+    try {
+      parent::delete($entities);
+    }
+    finally {
+      // FieldStorageConfig::postDelete() does not run after an error.
+      FieldStorageConfig::setInDeletion(FALSE);
+    }
   }
 
   /**

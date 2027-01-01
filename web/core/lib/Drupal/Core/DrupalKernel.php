@@ -7,7 +7,9 @@ use Drupal\Component\DependencyInjection\ReverseContainer;
 use Drupal\Component\EventDispatcher\Event;
 use Drupal\Component\FileCache\FileCacheFactory;
 use Drupal\Component\Serialization\PhpSerialize;
+use Drupal\Component\Utility\Timer;
 use Drupal\Component\Utility\UrlHelper;
+use Drupal\Core\Batch\BatchBuilder;
 use Drupal\Core\Cache\DatabaseBackend;
 use Drupal\Core\ClassLoader\BackwardsCompatibilityClassLoader;
 use Drupal\Core\Config\BootstrapConfigStorageFactory;
@@ -16,6 +18,7 @@ use Drupal\Core\DependencyInjection\ContainerBuilder;
 use Drupal\Core\DependencyInjection\ServiceModifierInterface;
 use Drupal\Core\DependencyInjection\ServiceProviderInterface;
 use Drupal\Core\DependencyInjection\YamlFileLoader;
+use Drupal\Core\Entity\EntityViewBuilder;
 use Drupal\Core\Extension\Extension;
 use Drupal\Core\Extension\ExtensionDiscovery;
 use Drupal\Core\File\MimeType\MimeTypeGuesser;
@@ -263,6 +266,13 @@ class DrupalKernel implements DrupalKernelInterface, TerminableInterface {
    * @var bool
    */
   protected static $isEnvironmentInitialized = FALSE;
+
+  /**
+   * The time zone and the time limit of PHP before the first request.
+   *
+   * @var array{timezone: string, max_execution_time: string}|null
+   */
+  private ?array $phpSettings = NULL;
 
   /**
    * The site path directory.
@@ -773,6 +783,9 @@ class DrupalKernel implements DrupalKernelInterface, TerminableInterface {
         unset($batch);
         _batch_queue(NULL);
       }
+      if ($reboot) {
+        $this->resetStaticState();
+      }
       if ($reboot && $this->isContainerCurrent()) {
         try {
           $this->resetForNextRequest();
@@ -806,6 +819,10 @@ class DrupalKernel implements DrupalKernelInterface, TerminableInterface {
         $this->container->get('theme.manager')->resetActiveTheme();
       }
       $this->handlingRequests++;
+      $this->phpSettings ??= [
+        'timezone' => date_default_timezone_get(),
+        'max_execution_time' => ini_get('max_execution_time'),
+      ];
       // Set this before the request is handled: a persistent application server
       // may continue with the next request after an exception, without calling
       // ::terminate().
@@ -855,6 +872,29 @@ class DrupalKernel implements DrupalKernelInterface, TerminableInterface {
     if (!empty($runtime_mode['worker'])) {
       _drupal_exception_handler($error);
       exit;
+    }
+  }
+
+  /**
+   * Resets the state that a previous request left outside of the services.
+   *
+   * These are static properties that are meant to last for one request, and
+   * settings of PHP that core changes without restoring them.
+   */
+  private function resetStaticState(): void {
+    BatchBuilder::resetRegisteredSetIds();
+    EntityViewBuilder::resetRecursiveRenderProtection();
+    ExtensionDiscovery::resetFiles();
+    Timer::reset();
+
+    libxml_clear_errors();
+    libxml_use_internal_errors(FALSE);
+    if ($this->phpSettings) {
+      date_default_timezone_set($this->phpSettings['timezone']);
+      // Setting the time limit also restarts the timer of PHP.
+      if (ini_get('max_execution_time') !== $this->phpSettings['max_execution_time']) {
+        set_time_limit((int) $this->phpSettings['max_execution_time']);
+      }
     }
   }
 

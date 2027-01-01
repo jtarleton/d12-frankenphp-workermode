@@ -355,6 +355,16 @@ class BatchBuilder {
   }
 
   /**
+   * Forgets the set IDs that an earlier request registered.
+   *
+   * @internal
+   *   Called by the kernel before the next request of a persistent worker.
+   */
+  public static function resetRegisteredSetIds(): void {
+    static::$registeredSetIds = [];
+  }
+
+  /**
    * Registers a set ID for this batch.
    *
    * @param string $setId

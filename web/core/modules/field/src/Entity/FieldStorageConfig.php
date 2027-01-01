@@ -440,7 +440,7 @@ class FieldStorageConfig extends ConfigEntityBase implements FieldStorageConfigI
 
     // Set the static flag so that we don't delete field storages whilst
     // deleting fields.
-    static::$inDeletion = TRUE;
+    static::setInDeletion(TRUE);
 
     // Delete or fix any configuration that is dependent, for example, fields.
     parent::preDelete($storage, $field_storages);
@@ -472,7 +472,17 @@ class FieldStorageConfig extends ConfigEntityBase implements FieldStorageConfigI
       }
     }
     // Unset static flag.
-    static::$inDeletion = FALSE;
+    static::setInDeletion(FALSE);
+  }
+
+  /**
+   * Sets whether field storages are being deleted.
+   *
+   * @internal
+   *   The storage handler calls this if the deletion fails.
+   */
+  public static function setInDeletion(bool $in_deletion): void {
+    static::$inDeletion = $in_deletion;
   }
 
   /**
