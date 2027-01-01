@@ -7,10 +7,13 @@ namespace Drupal\package_manager\EventSubscriber;
 use Drupal\Core\Extension\Requirement\RequirementSeverity;
 use Drupal\Core\State\StateInterface;
 use Drupal\Core\StringTranslation\StringTranslationTrait;
+use Drupal\package_manager\DirectWritePreconditionBypass;
 use Drupal\package_manager\Event\PostRequireEvent;
 use Drupal\package_manager\Event\PreRequireEvent;
 use Drupal\package_manager\Event\StatusCheckEvent;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\HttpKernel\Event\RequestEvent;
+use Symfony\Component\HttpKernel\KernelEvents;
 
 /**
  * Handles sandbox events when direct-write is enabled.
@@ -38,6 +41,7 @@ final class DirectWriteSubscriber implements EventSubscriberInterface {
    */
   public static function getSubscribedEvents(): array {
     return [
+      KernelEvents::REQUEST => ['onRequest', 1000],
       StatusCheckEvent::class => 'warnAboutDirectWrite',
       // We want to go into maintenance mode after other subscribers, to give
       // them a chance to flag errors.
@@ -45,6 +49,18 @@ final class DirectWriteSubscriber implements EventSubscriberInterface {
       // We want to exit maintenance mode as early as possible.
       PostRequireEvent::class => ['exitMaintenanceMode', 10000],
     ];
+  }
+
+  /**
+   * Restores the preconditions that an earlier request bypassed.
+   *
+   * @param \Symfony\Component\HttpKernel\Event\RequestEvent $event
+   *   The event being handled.
+   */
+  public function onRequest(RequestEvent $event): void {
+    if ($event->isMainRequest()) {
+      DirectWritePreconditionBypass::deactivate();
+    }
   }
 
   /**

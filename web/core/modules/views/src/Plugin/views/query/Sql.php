@@ -1120,14 +1120,15 @@ class Sql extends QueryPluginBase {
    * Generates a unique placeholder used in the db query.
    */
   public function placeholder($base = 'views') {
-    static $placeholders = [];
-    if (!isset($placeholders[$base])) {
-      $placeholders[$base] = 0;
-      return ':' . $base;
-    }
-    else {
-      return ':' . $base . ++$placeholders[$base];
-    }
+    // Count for each request, because the names are part of the cache key of
+    // the results.
+    static $placeholders = new \WeakMap();
+    $request = \Drupal::hasRequest() ? \Drupal::requestStack()->getMainRequest() : $this;
+    $names = $placeholders[$request] ?? [];
+    $suffix = isset($names[$base]) ? ++$names[$base] : '';
+    $names[$base] ??= 0;
+    $placeholders[$request] = $names;
+    return ':' . $base . $suffix;
   }
 
   /**
@@ -1876,11 +1877,13 @@ class Sql extends QueryPluginBase {
    * {@inheritdoc}
    */
   public function setupTimezone() {
-    // Set the database timezone offset.
-    static $already_set = FALSE;
-    if (!$already_set) {
+    // Set the database timezone offset once per request. The connection to the
+    // database can change between requests.
+    static $already_set = new \WeakMap();
+    $request = \Drupal::hasRequest() ? \Drupal::requestStack()->getMainRequest() : $this;
+    if (!isset($already_set[$request])) {
       $this->dateSql->setTimezoneOffset('+00:00');
-      $already_set = TRUE;
+      $already_set[$request] = TRUE;
     }
 
     return parent::setupTimezone();

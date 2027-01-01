@@ -46,6 +46,13 @@ final class DirectWritePreconditionBypass implements ActiveAndStagingDirsAreDiff
   }
 
   /**
+   * Stops bypassing the decorated precondition.
+   */
+  public static function deactivate(): void {
+    static::$isBypassed = FALSE;
+  }
+
+  /**
    * {@inheritdoc}
    */
   public function getName(): TranslatableInterface {

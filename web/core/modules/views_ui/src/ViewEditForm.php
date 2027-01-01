@@ -1131,13 +1131,10 @@ class ViewEditForm extends ViewFormBase {
       }
     }
 
-    static $relationships = NULL;
-    if (!isset($relationships)) {
-      // Get relationship labels.
-      $relationships = [];
-      foreach ($executable->display_handler->getHandlers('relationship') as $id => $handler) {
-        $relationships[$id] = $handler->adminLabel();
-      }
+    // Get relationship labels.
+    $relationships = [];
+    foreach ($executable->display_handler->getHandlers('relationship') as $id => $handler) {
+      $relationships[$id] = $handler->adminLabel();
     }
 
     // Filters can now be grouped so we do a little bit extra:

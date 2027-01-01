@@ -615,11 +615,12 @@ class ContentTranslationHandler implements ContentTranslationHandlerInterface, E
    *   A form element array.
    */
   protected function addTranslatabilityClue(&$element) {
-    static $suffix, $fapi_title_elements;
+    static $fapi_title_elements;
+
+    $suffix = ' <span class="translation-entity-all-languages">(' . $this->t('all languages') . ')</span>';
 
     // Elements which can have a #title attribute according to FAPI Reference.
-    if (!isset($suffix)) {
-      $suffix = ' <span class="translation-entity-all-languages">(' . $this->t('all languages') . ')</span>';
+    if (!isset($fapi_title_elements)) {
       $fapi_title_elements = array_flip([
         'checkbox',
         'checkboxes',

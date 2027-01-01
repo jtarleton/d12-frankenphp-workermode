@@ -152,13 +152,18 @@ class ComposerInspector implements LoggerAwareInterface {
   private function validateExecutable(): void {
     $messages = [];
 
+    // Somebody can install or update Composer between two requests, so these
+    // results belong to one request.
+    static $results = new \WeakMap();
+    $request = \Drupal::hasRequest() ? \Drupal::requestStack()->getMainRequest() : $this;
+    [$unavailable_message, $unsupported_message] = $results[$request] ?? [NULL, NULL];
+
     // Ensure the Composer executable is available. For performance reasons,
     // statically cache the result, since it's unlikely to change during the
     // current request. If $unavailable_message is NULL, it means we haven't
     // done this check yet. If it's FALSE, it means we did the check and there
     // were no errors; and, if it's a string, it's the error message we received
     // the last time we did this check.
-    static $unavailable_message;
     if ($unavailable_message === NULL) {
       try {
         // The "Composer is available" precondition requires active and stage
@@ -183,7 +188,6 @@ class ComposerInspector implements LoggerAwareInterface {
     // it means we haven't done this check yet. If it's FALSE, it means we did
     // the check and there were no errors; and, if it's a string, it's the error
     // message we received the last time we did this check.
-    static $unsupported_message;
     if ($unsupported_message === NULL) {
       try {
         $detected_version = $this->getVersion();
@@ -206,6 +210,7 @@ class ComposerInspector implements LoggerAwareInterface {
     if ($unsupported_message) {
       $messages[] = $unsupported_message;
     }
+    $results[$request] = [$unavailable_message, $unsupported_message];
 
     if ($messages) {
       throw new ComposerNotReadyException(NULL, $messages);

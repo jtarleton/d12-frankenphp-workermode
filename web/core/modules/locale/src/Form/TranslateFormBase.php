@@ -16,13 +16,6 @@ use Drupal\locale\LocaleLanguages;
  */
 abstract class TranslateFormBase extends FormBase {
 
-  /**
-   * Filter values. Shared between objects that inherit this class.
-   *
-   * @var array|null
-   */
-  protected static $filterValues;
-
   public function __construct(
     protected StringStorageInterface $localeStorage,
     protected StateInterface $state,
@@ -73,16 +66,12 @@ abstract class TranslateFormBase extends FormBase {
    * Builds an array out of search criteria specified in request variables.
    *
    * @param bool $reset
-   *   If the list of values should be reset.
+   *   Not used. The values are never stored.
    *
    * @return array
    *   The filter values.
    */
   protected function translateFilterValues($reset = FALSE) {
-    if (!$reset && static::$filterValues) {
-      return static::$filterValues;
-    }
-
     $filter_values = [];
     $filters = $this->translateFilters();
     $request = $this->getRequest();
@@ -107,7 +96,7 @@ abstract class TranslateFormBase extends FormBase {
       }
     }
 
-    return static::$filterValues = $filter_values;
+    return $filter_values;
   }
 
   /**

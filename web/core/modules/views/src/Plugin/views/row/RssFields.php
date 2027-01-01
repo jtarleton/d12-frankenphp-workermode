@@ -135,10 +135,7 @@ class RssFields extends RowPluginBase {
    * {@inheritdoc}
    */
   public function render($row) {
-    static $row_index;
-    if (!isset($row_index)) {
-      $row_index = 0;
-    }
+    $row_index = $this->view->row_index ?? 0;
 
     // Create the RSS item object.
     $item = new \stdClass();
@@ -169,8 +166,6 @@ class RssFields extends RowPluginBase {
       'value' => $item_guid,
       'attributes' => ['isPermaLink' => $guid_is_permalink_string],
     ];
-
-    $row_index++;
 
     foreach ($item->elements as $element) {
       if (isset($element['namespace'])) {

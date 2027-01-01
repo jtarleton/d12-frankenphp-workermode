@@ -17,11 +17,11 @@ trait ViewsFormAjaxHelperTrait {
   use StringTranslationTrait;
 
   /**
-   * Memory cache for processed buttons.
+   * The number of buttons with the same title, for each main request.
    *
-   * @var array<string, int>
+   * @var \WeakMap<object, array<string, int>>|null
    */
-  protected static array $ajaxTriggerButtons = [];
+  protected static ?\WeakMap $ajaxTriggerButtons = NULL;
 
   /**
    * Converts a form element in the new view wizard to be AJAX-enabled.
@@ -107,16 +107,21 @@ trait ViewsFormAjaxHelperTrait {
     // with #name. We also cast the #title to string as we will use it as an
     // array key, and it may be a TranslatableMarkup.
     $buttonTitle = !empty($triggeringElement['#title']) ? (string) $triggeringElement['#title'] : $triggerKey;
-    if (empty(static::$ajaxTriggerButtons[$buttonTitle])) {
+    // The next request must use the same names, to find the clicked button.
+    static::$ajaxTriggerButtons ??= new \WeakMap();
+    $request = \Drupal::hasRequest() ? \Drupal::requestStack()->getMainRequest() : $this;
+    $counts = static::$ajaxTriggerButtons[$request] ?? [];
+    $counts[$buttonTitle] = ($counts[$buttonTitle] ?? 0) + 1;
+    static::$ajaxTriggerButtons[$request] = $counts;
+    if ($counts[$buttonTitle] === 1) {
       $wrappingElement[$buttonKey]['#value'] = $this->t('Update "@title" choice', [
         '@title' => $buttonTitle,
       ]);
-      static::$ajaxTriggerButtons[$buttonTitle] = 1;
     }
     else {
       $wrappingElement[$buttonKey]['#value'] = $this->t('Update "@title" choice (@number)', [
         '@title' => $buttonTitle,
-        '@number' => ++static::$ajaxTriggerButtons[$buttonTitle],
+        '@number' => $counts[$buttonTitle],
       ]);
     }
 

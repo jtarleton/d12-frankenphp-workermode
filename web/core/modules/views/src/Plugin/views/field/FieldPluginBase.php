@@ -360,15 +360,12 @@ abstract class FieldPluginBase extends HandlerBase implements FieldHandlerInterf
    * {@inheritdoc}
    */
   public function getElements() {
-    static $elements = NULL;
-    if (!isset($elements)) {
-      // @todo Add possible html5 elements.
-      $elements = [
-        '' => $this->t('- Use default -'),
-        '0' => $this->t('- None -'),
-      ];
-      $elements += \Drupal::config('views.settings')->get('field_rewrite_elements');
-    }
+    // @todo Add possible html5 elements.
+    $elements = [
+      '' => $this->t('- Use default -'),
+      '0' => $this->t('- None -'),
+    ];
+    $elements += \Drupal::config('views.settings')->get('field_rewrite_elements');
 
     return $elements;
   }

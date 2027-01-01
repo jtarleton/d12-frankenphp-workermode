@@ -366,8 +366,12 @@ class ImageItem extends FileItem {
     }
     $max_resolution = "$max[0]x$max[1]";
 
+    // Another request may have deleted an image since it was generated.
+    $generated = array_filter($images[$extension][$min_resolution][$max_resolution] ?? [], fn (File $file) => file_exists($file->getFileUri()));
+    $images[$extension][$min_resolution][$max_resolution] = $generated;
+
     // Generate a max of 5 different images.
-    if (!isset($images[$extension][$min_resolution][$max_resolution]) || count($images[$extension][$min_resolution][$max_resolution]) <= 5) {
+    if (count($generated) <= 5) {
       /** @var \Drupal\Core\File\FileSystemInterface $file_system */
       $file_system = \Drupal::service('file_system');
       $tmp_file = $file_system->tempnam('temporary://', 'generateImage_');
@@ -399,8 +403,7 @@ class ImageItem extends FileItem {
     }
     else {
       // Select one of the images we've already generated for this field.
-      $image_index = array_rand($images[$extension][$min_resolution][$max_resolution]);
-      $file = $images[$extension][$min_resolution][$max_resolution][$image_index];
+      $file = $generated[array_rand($generated)];
     }
 
     [$width, $height] = getimagesize($file->getFileUri());

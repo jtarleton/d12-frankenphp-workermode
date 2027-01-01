@@ -34,9 +34,14 @@ class Page extends PathPluginBase {
   /**
    * The current page render array.
    *
-   * @var array
+   * @var array|null
    */
   protected static $pageRenderArray;
+
+  /**
+   * The main request that the page render array belongs to.
+   */
+  protected static ?\WeakReference $pageRequest = NULL;
 
   /**
    * Whether the display allows attachments.
@@ -117,6 +122,7 @@ class Page extends PathPluginBase {
    *   The page render array.
    */
   public static function &setPageRenderArray(?array &$element = NULL) {
+    self::forgetEarlierPage();
     if (isset($element)) {
       static::$pageRenderArray = &$element;
     }
@@ -131,7 +137,21 @@ class Page extends PathPluginBase {
    *   The page render array.
    */
   public static function &getPageRenderArray() {
+    self::forgetEarlierPage();
     return static::$pageRenderArray;
+  }
+
+  /**
+   * Forgets the page render array of an earlier request.
+   */
+  private static function forgetEarlierPage(): void {
+    $request = \Drupal::hasRequest() ? \Drupal::requestStack()->getMainRequest() : NULL;
+    if ($request !== self::$pageRequest?->get()) {
+      // Remove the reference, and not the value that it refers to.
+      $none = NULL;
+      self::$pageRenderArray = &$none;
+      self::$pageRequest = $request ? \WeakReference::create($request) : NULL;
+    }
   }
 
   /**

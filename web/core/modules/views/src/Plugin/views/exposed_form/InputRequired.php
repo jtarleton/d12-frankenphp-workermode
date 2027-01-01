@@ -65,24 +65,15 @@ class InputRequired extends ExposedFormPluginBase {
    * Indicates that the exposed filter has been applied.
    */
   protected function exposedFilterApplied() {
-    static $cache = NULL;
-    if (!isset($cache)) {
-      $view = $this->view;
-      if (is_array($view->filter) && count($view->filter)) {
-        foreach ($view->filter as $filter) {
-          if ($filter->isExposed()) {
-            $identifier = $filter->options['expose']['identifier'];
-            if (isset($view->getExposedInput()[$identifier])) {
-              $cache = TRUE;
-              return $cache;
-            }
-          }
+    $view = $this->view;
+    if (is_array($view->filter)) {
+      foreach ($view->filter as $filter) {
+        if ($filter->isExposed() && isset($view->getExposedInput()[$filter->options['expose']['identifier']])) {
+          return TRUE;
         }
       }
-      $cache = FALSE;
     }
-
-    return $cache;
+    return FALSE;
   }
 
   /**
