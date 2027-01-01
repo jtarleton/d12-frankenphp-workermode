@@ -35,7 +35,7 @@ Check the running worker for state that leaks between requests:
 
 Run the related core tests with `ddev exec bash .ddev/frankenphp/suites.sh`.
 
-Compare batches in worker and classic mode, each on its own test site:
+Compare batches and abnormal endings in worker and classic mode, each on its own test site:
 
     ddev exec bash .ddev/frankenphp/isolation.sh /tmp/isolation
 
@@ -47,6 +47,7 @@ Run `git log 4ebb9d4f..main` for the source and purpose of each one.
 - 7 patches from [ptmkenny/drupal_frankenphp_worker_mode](https://github.com/ptmkenny/drupal_frankenphp_worker_mode).
 - 3 custom patches: default admin theme, dynamic page cache and navigation.
 - A fix that keeps a batch and its queue from reaching the next request.
+- A fix that replaces the worker after an error that nothing caught.
 - An implementation of [#3626107](https://www.drupal.org/project/drupal/issues/3626107), a lock fix and a test update. `patches/3626107-reset-services.patch` is the version for unmodified core.
 
 The custom changes were made with AI assistance (Claude).
@@ -55,5 +56,5 @@ The custom changes were made with AI assistance (Claude).
 
 - `suites.sh` reports 13 failures. Nine also occur with only the merge requests and prototype patches. Four are new tests for #3626107 that expect the kernel not to reboot, which the prototype does.
 - Several services still depend on the prototype's fixed list in `DrupalKernel` instead of declaring a reset method.
-- After an `\Error` outside the HTTP kernel, for example in a middleware, the worker answers with status 200, and the shutdown functions of that request run during the next one. Classic mode answers with 500.
+- An error while a response is being sent gives status 200 in a worker and 500 in classic mode.
 - The full core test suite was not run.

@@ -195,6 +195,34 @@ The kernel now forgets both before each main request. The administrator's batch 
 
 The harness can also leak a batch on purpose. The worker run then reports it, and the classic run doesn't.
 
+### Uncaught error fix
+
+An error that the HTTP kernel doesn't catch, for example in a middleware, escapes `DrupalKernel::handle()`. PHP then calls Drupal's exception handler, which logs the error, answers with 500 and ends the process. FrankenPHP doesn't call that handler and keeps the worker. So the visitor got status 200, `terminate()` never ran, and the shutdown functions of the request ran during the next one, as the next visitor.
+
+In a worker, the kernel now calls the exception handler itself and ends the process. FrankenPHP starts a new worker.
+
+We compared 13 endings in classic mode and with one worker:
+
+| Ending | Before the fix | With the fix |
+|---|---|---|
+| Error or exception outside the HTTP kernel | status 200, cleanup ran as the next visitor | as in classic mode |
+| Error in a middleware, before the kernel | status 200 | as in classic mode |
+| Error in a controller, HTTP exception, `exit`, memory limit, timeout, `kernel.terminate`, shutdown function | no leak | no leak |
+| Error while sending | no leak, but status 200 instead of 500 | the same, still open |
+| Visitor disconnects | no leak, but the worker finishes the request and classic mode stops it | the same |
+
+Keeping the worker and cleaning up also passed. We measured both, with the median of 25 errors:
+
+| | Request after an error | Burst of 90 errors and 30 pages |
+|---|---|---|
+| Keep the worker | 0.9 ms | all answered correctly |
+| Replace the worker | 3.0 ms | all answered correctly |
+| Classic mode | 3.0 ms | all answered correctly |
+
+We replace it. That is what PHP does, and nothing has to trust a half-finished request.
+
+The tests are in `worker_probe`. Core has no test for this yet, because the fix ends the process.
+
 ## Verification
 
 ### Who checked what
@@ -390,7 +418,9 @@ These are worth keeping. They make the better story.
 - [ ] Run `check-leaks.php` on unmodified core in FrankenPHP, to show that the checks fail without the fixes.
 - [x] Check batch jobs. They leaked, see [the batch fix](#batch-fix).
 - [x] Merge `fix/batch-leak`, then run `check-leaks.php` again. All 19 checks pass on FrankenPHP.
-- [ ] Clean up after an `\Error` outside the HTTP kernel. `terminate()` doesn't run, so the shutdown functions of that request run during the next one, as the next visitor. The status is also 200 instead of 500.
+- [x] Clean up after an error outside the HTTP kernel. See [the fix](#uncaught-error-fix).
+- [ ] Write a core test for that fix.
+- [ ] Answer with 500 after an error while sending. Symfony's runner sends the response, so the kernel can't catch it.
 - [ ] Test batches with the installer, `update.php`, Drush, visitors who disconnect and several workers.
 - [ ] Look for other `static` variables in functions. Resetting services doesn't clear those.
 - [x] Fix the PHPStan errors in `NavigationRendererTest` and `HelperTest`.
