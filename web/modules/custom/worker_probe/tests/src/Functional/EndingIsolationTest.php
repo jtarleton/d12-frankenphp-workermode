@@ -20,8 +20,8 @@ class EndingIsolationTest extends WorkerIsolationTestBase {
    * The expected status per ending, as in classic mode.
    *
    * NULL skips the check. PHP answers a fatal error with 200 if it displays
-   * errors. An error while sending gives 500 in classic mode, but 200 in a
-   * worker, because the runner sends the response and not the kernel.
+   * errors. An error while sending then gives 500 in classic mode, but 200 in
+   * a worker, because the runner sends the response and not the kernel.
    */
   private const array ENDINGS = [
     'normal' => 200,

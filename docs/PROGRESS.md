@@ -197,11 +197,13 @@ The harness can also leak a batch on purpose. The worker run then reports it, an
 
 ### Uncaught error fix
 
-An error that the HTTP kernel doesn't catch, for example in a middleware, escapes `DrupalKernel::handle()`. PHP then calls Drupal's exception handler, which logs the error, answers with 500 and ends the process. FrankenPHP doesn't call that handler and keeps the worker. So the visitor got status 200, `terminate()` never ran, and the shutdown functions of the request ran during the next one, as the next visitor.
+An error that the HTTP kernel doesn't catch, for example in a middleware, escapes `DrupalKernel::handle()`. PHP then calls Drupal's exception handler, which logs the error, answers with 500 and ends the process. FrankenPHP doesn't call that handler and keeps the worker. So `terminate()` never ran, and the shutdown functions of the request ran during the next one, as the next visitor.
+
+The visitor got a PHP error with status 200, because DDEV displays PHP errors. With `display_errors` off, it was an empty page with status 500. The cleanup went wrong in both cases.
 
 In a worker, the kernel now calls the exception handler itself and ends the process. FrankenPHP starts a new worker.
 
-We compared 13 endings in classic mode and with one worker:
+We compared 13 endings in classic mode and with one worker, with PHP errors displayed. With `display_errors` off, all 13 pass too, and every status is the same as in classic mode:
 
 | Ending | Before the fix | With the fix |
 |---|---|---|
@@ -420,7 +422,7 @@ These are worth keeping. They make the better story.
 - [x] Merge `fix/batch-leak`, then run `check-leaks.php` again. All 19 checks pass on FrankenPHP.
 - [x] Clean up after an error outside the HTTP kernel. See [the fix](#uncaught-error-fix).
 - [ ] Write a core test for that fix.
-- [ ] Answer with 500 after an error while sending. Symfony's runner sends the response, so the kernel can't catch it.
+- [ ] If PHP displays errors, answer with 500 after an error while sending. Symfony's runner sends the response, so the kernel can't catch it.
 - [ ] Test batches with the installer, `update.php`, Drush, visitors who disconnect and several workers.
 - [ ] Look for other `static` variables in functions. Resetting services doesn't clear those.
 - [x] Fix the PHPStan errors in `NavigationRendererTest` and `HelperTest`.

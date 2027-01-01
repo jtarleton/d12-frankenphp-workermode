@@ -56,5 +56,5 @@ The custom changes were made with AI assistance (Claude).
 
 - `suites.sh` reports 13 failures. Nine also occur with only the merge requests and prototype patches. Four are new tests for #3626107 that expect the kernel not to reboot, which the prototype does.
 - Several services still depend on the prototype's fixed list in `DrupalKernel` instead of declaring a reset method.
-- An error while a response is being sent gives status 200 in a worker and 500 in classic mode.
+- If PHP displays errors, an error while a response is being sent gives status 200 in a worker and 500 in classic mode. With `display_errors` off, both give 500.
 - The full core test suite was not run.
