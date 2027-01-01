@@ -249,6 +249,15 @@ The rules we used:
 
 `StateIsolationTest` compares both modes with real requests. `RequestStateResetTest` puts an old value in the properties of 34 services and checks that a reset removes it. With the resets turned off, it reports every one of them.
 
+**The cost:** `reset-cost.php` alternates between the old list and all the resets in one process, 300 times for each page, on the command line. The dev site uses 11 of the added resets, and doesn't have workspaces.
+
+| Anonymous page | Old list | Now |
+|---|---|---|
+| `/node/1` | 4.92 and 5.13 ms | 5.05 and 5.23 ms |
+| `/user/login` | 4.33 and 4.39 ms | 4.35 and 4.38 ms |
+
+These are the medians of two runs.
+
 **For subclasses:** some protected properties with configuration or a request are gone, such as `$config` in `HtmlResponseAttachmentsProcessor`. A class that extends one of these needs a change.
 
 ## Verification
@@ -458,7 +467,8 @@ These are worth keeping. They make the better story.
 - [ ] Replace the patch for #3626158. We use !17257. The issue now lists !17486 as the current approach.
 - [x] Move the remaining 18 services from the fixed list in `DrupalKernel` to the tag. See [the change](#services-that-reset-themselves).
 - [x] Run `check-leaks.php` again with that change, after rebuilding the caches. All 19 checks pass on FrankenPHP.
-- [ ] Measure what the extra resets cost.
+- [x] Measure what the extra resets cost: about 0.1 ms for an anonymous article page that takes 5 ms, and nothing measurable for the login page.
+- [ ] Measure the same for signed-in pages and multilingual sites.
 - [ ] Check what workers do with plugin definitions, theme registries and permissions that another process changes.
 - [ ] Resolve the 12 failing tests.
 - [x] Add the worker comparison as `compare-worker.php`.
