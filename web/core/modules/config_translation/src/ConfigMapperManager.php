@@ -13,15 +13,19 @@ use Drupal\Core\Plugin\Discovery\InfoHookDecorator;
 use Drupal\Core\Plugin\Discovery\YamlDiscovery;
 use Drupal\Core\Plugin\Discovery\ContainerDerivativeDiscoveryDecorator;
 use Drupal\Core\Plugin\Factory\ContainerFactory;
+use Drupal\Core\Plugin\LanguageCacheKeyTrait;
 use Drupal\Core\TypedData\TraversableTypedDataInterface;
 use Drupal\Core\TypedData\TypedDataInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Routing\RouteCollection;
+use Symfony\Contracts\Service\ResetInterface;
 
 /**
  * Manages plugins for configuration translation mappers.
  */
-class ConfigMapperManager extends DefaultPluginManager implements ConfigMapperManagerInterface {
+class ConfigMapperManager extends DefaultPluginManager implements ConfigMapperManagerInterface, ResetInterface {
+
+  use LanguageCacheKeyTrait;
 
   /**
    * {@inheritdoc}
@@ -48,8 +52,7 @@ class ConfigMapperManager extends DefaultPluginManager implements ConfigMapperMa
 
     $this->alterInfo('config_translation_info');
     // Config translation only uses an info hook discovery, cache by language.
-    $cache_key = 'config_translation_info_plugins:' . $this->languageManager->getCurrentLanguage()->getId();
-    $this->setCacheBackend($cache_backend, $cache_key);
+    $this->setCacheBackend($cache_backend, $this->createCacheKey());
   }
 
   /**
@@ -183,6 +186,21 @@ class ConfigMapperManager extends DefaultPluginManager implements ConfigMapperMa
     }
     $this->cacheBackend->deleteMultiple($cids);
     $this->definitions = NULL;
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  protected function createCacheKey(): string {
+    return 'config_translation_info_plugins:' . $this->languageManager->getCurrentLanguage()->getId();
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function reset(): void {
+    $this->definitions = NULL;
+    $this->cacheKeyIsOutdated = TRUE;
   }
 
 }

@@ -3,11 +3,12 @@
 namespace Drupal\layout_builder;
 
 use Drupal\Core\TempStore\SharedTempStoreFactory;
+use Symfony\Contracts\Service\ResetInterface;
 
 /**
  * Provides a mechanism for loading layouts from tempstore.
  */
-class LayoutTempstoreRepository implements LayoutTempstoreRepositoryInterface {
+class LayoutTempstoreRepository implements LayoutTempstoreRepositoryInterface, ResetInterface {
 
   /**
    * The static cache of loaded values.
@@ -119,6 +120,13 @@ class LayoutTempstoreRepository implements LayoutTempstoreRepositoryInterface {
     }
 
     return $section_storage->getStorageId();
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function reset(): void {
+    $this->cache = [];
   }
 
 }

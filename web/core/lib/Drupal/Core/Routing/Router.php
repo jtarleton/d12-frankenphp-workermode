@@ -10,8 +10,10 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Routing\Exception\MethodNotAllowedException;
 use Symfony\Component\Routing\Exception\ResourceNotFoundException;
 use Symfony\Component\Routing\Matcher\RequestMatcherInterface;
+use Symfony\Component\Routing\RequestContext;
 use Symfony\Component\Routing\RouteCollection;
 use Symfony\Component\Routing\RouterInterface;
+use Symfony\Contracts\Service\ResetInterface;
 
 /**
  * Router implementation in Drupal.
@@ -30,7 +32,12 @@ use Symfony\Component\Routing\RouterInterface;
  * 4. Enhance the list of route attributes, for example loading entity objects.
  *    See ::applyRouteEnhancers().
  */
-class Router extends UrlMatcher implements RequestMatcherInterface, RouterInterface {
+class Router extends UrlMatcher implements RequestMatcherInterface, RouterInterface, ResetInterface {
+
+  /**
+   * The context that the service container set.
+   */
+  private ?RequestContext $originalContext = NULL;
 
   /**
    * The list of available enhancers.
@@ -322,6 +329,26 @@ class Router extends UrlMatcher implements RequestMatcherInterface, RouterInterf
    */
   public function generate($name, $parameters = [], $referenceType = self::ABSOLUTE_PATH): string {
     throw new \BadMethodCallException(__METHOD__ . '() is not supported. Use the \Drupal\Core\Url object instead. See https://www.drupal.org/node/2820197');
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function reset(): void {
+    $this->allow = [];
+    $this->allowSchemes = [];
+    if ($this->originalContext) {
+      $this->context = $this->originalContext;
+    }
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function setContext(RequestContext $context): void {
+    // Others replace the context and may not restore it.
+    $this->originalContext ??= $context;
+    parent::setContext($context);
   }
 
 }

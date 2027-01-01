@@ -12,15 +12,19 @@ use Drupal\Core\Plugin\DefaultPluginManager;
 use Drupal\Core\Plugin\Discovery\ContainerDerivativeDiscoveryDecorator;
 use Drupal\Core\Plugin\Discovery\YamlDiscovery;
 use Drupal\Core\Plugin\Factory\ContainerFactory;
+use Drupal\Core\Plugin\LanguageCacheKeyTrait;
 use Drupal\Core\Session\AccountInterface;
 use Symfony\Component\HttpFoundation\RequestStack;
+use Symfony\Contracts\Service\ResetInterface;
 
 /**
  * Defines a contextual link plugin manager to deal with contextual links.
  *
  * @see \Drupal\Core\Menu\ContextualLinkInterface
  */
-class ContextualLinkManager extends DefaultPluginManager implements ContextualLinkManagerInterface {
+class ContextualLinkManager extends DefaultPluginManager implements ContextualLinkManagerInterface, ResetInterface {
+
+  use LanguageCacheKeyTrait;
 
   /**
    * Provides default values for a contextual link definition.
@@ -47,7 +51,7 @@ class ContextualLinkManager extends DefaultPluginManager implements ContextualLi
   /**
    * A static cache of all the contextual link plugins by group name.
    *
-   * @var array
+   * @var array|null
    */
   protected $pluginsByGroup;
 
@@ -81,7 +85,7 @@ class ContextualLinkManager extends DefaultPluginManager implements ContextualLi
     $this->factory = new ContainerFactory($this, '\Drupal\Core\Menu\ContextualLinkInterface');
     $this->moduleHandler = $module_handler;
     $this->alterInfo('contextual_links_plugins');
-    $this->setCacheBackend($cache_backend, 'contextual_links_plugins:' . $this->languageManager->getCurrentLanguage()->getId());
+    $this->setCacheBackend($cache_backend, $this->createCacheKey());
   }
 
   /**
@@ -116,6 +120,7 @@ class ContextualLinkManager extends DefaultPluginManager implements ContextualLi
    * {@inheritdoc}
    */
   public function getContextualLinkPluginsByGroup($group_name) {
+    $this->updateCacheKey();
     if (isset($this->pluginsByGroup[$group_name])) {
       $contextual_links = $this->pluginsByGroup[$group_name];
     }
@@ -177,6 +182,22 @@ class ContextualLinkManager extends DefaultPluginManager implements ContextualLi
     }
     $this->cacheBackend->deleteMultiple($cids);
     $this->definitions = NULL;
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  protected function createCacheKey(): string {
+    return 'contextual_links_plugins:' . $this->languageManager->getCurrentLanguage()->getId();
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function reset(): void {
+    $this->pluginsByGroup = NULL;
+    $this->definitions = NULL;
+    $this->cacheKeyIsOutdated = TRUE;
   }
 
 }

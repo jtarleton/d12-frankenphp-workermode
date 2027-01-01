@@ -21,7 +21,7 @@ class LanguageNegotiator implements LanguageNegotiatorInterface {
   /**
    * The current active user.
    *
-   * @var \Drupal\Core\Session\AccountInterface
+   * @var \Drupal\Core\Session\AccountInterface|null
    */
   protected $currentUser;
 
@@ -328,6 +328,14 @@ class LanguageNegotiator implements LanguageNegotiatorInterface {
       'all' => array_keys($language_types),
     ];
     $this->languageManager->saveLanguageTypesConfiguration($config);
+  }
+
+  /**
+   * Forgets what belongs to one request.
+   */
+  public function resetRequestState(): void {
+    $this->currentUser = NULL;
+    $this->reset();
   }
 
 }

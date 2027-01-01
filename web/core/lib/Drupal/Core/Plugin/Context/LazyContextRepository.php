@@ -4,12 +4,13 @@ namespace Drupal\Core\Plugin\Context;
 
 use Symfony\Component\DependencyInjection\Attribute\AutowireLocator;
 use Symfony\Component\DependencyInjection\ContainerInterface;
+use Symfony\Contracts\Service\ResetInterface;
 use Symfony\Contracts\Service\ServiceCollectionInterface;
 
 /**
  * Provides a context repository which uses context provider services.
  */
-class LazyContextRepository implements ContextRepositoryInterface {
+class LazyContextRepository implements ContextRepositoryInterface, ResetInterface {
 
   /**
    * The statically cached contexts.
@@ -96,6 +97,13 @@ class LazyContextRepository implements ContextRepositoryInterface {
     }
 
     return $contexts;
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function reset(): void {
+    $this->contexts = [];
   }
 
 }

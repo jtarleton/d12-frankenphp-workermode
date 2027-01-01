@@ -14,11 +14,12 @@ use Drupal\Core\Language\LanguageDefault;
 use Drupal\Core\Language\LanguageInterface;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Contracts\Service\ResetInterface;
 
 /**
  * Provides language overrides for the configuration factory.
  */
-class LanguageConfigFactoryOverride extends ConfigFactoryOverrideBase implements LanguageConfigFactoryOverrideInterface, EventSubscriberInterface {
+class LanguageConfigFactoryOverride extends ConfigFactoryOverrideBase implements LanguageConfigFactoryOverrideInterface, EventSubscriberInterface, ResetInterface {
 
   use LanguageConfigCollectionNameTrait;
 
@@ -36,10 +37,10 @@ class LanguageConfigFactoryOverride extends ConfigFactoryOverrideBase implements
    */
   protected $language;
 
-  public function __construct(protected StorageInterface $baseStorage, protected EventDispatcherInterface $eventDispatcher, protected TypedConfigManagerInterface $typedConfigManager, LanguageDefault $default_language, protected array $defaultLanguageValues, protected bool $translateEnglish) {
+  public function __construct(protected StorageInterface $baseStorage, protected EventDispatcherInterface $eventDispatcher, protected TypedConfigManagerInterface $typedConfigManager, protected LanguageDefault $defaultLanguage, protected array $defaultLanguageValues, protected bool $translateEnglish) {
     // Prior to negotiation the override language should be the default
     // language.
-    $this->language = $default_language->get();
+    $this->language = $defaultLanguage->get();
   }
 
   /**
@@ -203,6 +204,13 @@ class LanguageConfigFactoryOverride extends ConfigFactoryOverrideBase implements
       $metadata->setCacheContexts(['languages:language_interface']);
     }
     return $metadata;
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function reset(): void {
+    $this->language = $this->defaultLanguage->get();
   }
 
 }

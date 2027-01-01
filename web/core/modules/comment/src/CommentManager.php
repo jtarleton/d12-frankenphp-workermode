@@ -17,33 +17,28 @@ use Drupal\field\Entity\FieldStorageConfig;
 use Drupal\field\Entity\FieldConfig;
 use Drupal\user\RoleInterface;
 use Drupal\user\UserInterface;
+use Symfony\Contracts\Service\ResetInterface;
 
 /**
  * Comment manager contains common functions to manage comment fields.
  */
-class CommentManager implements CommentManagerInterface {
+class CommentManager implements CommentManagerInterface, ResetInterface {
+
   use StringTranslationTrait;
 
   /**
    * Whether the \Drupal\user\RoleInterface::AUTHENTICATED_ID can post comments.
    *
-   * @var bool
+   * @var bool|null
    */
   protected $authenticatedCanPostComments;
-
-  /**
-   * The user settings config object.
-   *
-   * @var \Drupal\Core\Config\Config
-   */
-  protected $userConfig;
 
   /**
    * Construct the CommentManager object.
    *
    * @param \Drupal\Core\Entity\EntityTypeManagerInterface $entityTypeManager
    *   The entity type manager service.
-   * @param \Drupal\Core\Config\ConfigFactoryInterface $config_factory
+   * @param \Drupal\Core\Config\ConfigFactoryInterface $configFactory
    *   The config factory.
    * @param \Drupal\Core\StringTranslation\TranslationInterface $string_translation
    *   The string translation service.
@@ -58,14 +53,13 @@ class CommentManager implements CommentManagerInterface {
    */
   public function __construct(
     protected EntityTypeManagerInterface $entityTypeManager,
-    ConfigFactoryInterface $config_factory,
+    protected ConfigFactoryInterface $configFactory,
     TranslationInterface $string_translation,
     protected ModuleHandlerInterface $moduleHandler,
     protected AccountInterface $currentUser,
     protected EntityFieldManagerInterface $entityFieldManager,
     protected EntityDisplayRepositoryInterface $entityDisplayRepository,
   ) {
-    $this->userConfig = $config_factory->get('user.settings');
     $this->stringTranslation = $string_translation;
   }
 
@@ -142,7 +136,7 @@ class CommentManager implements CommentManagerInterface {
         $destination = ['destination' => $entity->toUrl('canonical', ['fragment' => 'comment-form'])->toString()];
       }
 
-      if ($this->userConfig->get('register') != UserInterface::REGISTER_ADMINISTRATORS_ONLY) {
+      if ($this->configFactory->get('user.settings')->get('register') != UserInterface::REGISTER_ADMINISTRATORS_ONLY) {
         // Users can register themselves.
         return $this->t('<a href=":login">Log in</a> or <a href=":register">register</a> to post comments', [
           ':login' => Url::fromRoute('user.login', [], ['query' => $destination])->toString(),
@@ -157,6 +151,13 @@ class CommentManager implements CommentManagerInterface {
       }
     }
     return '';
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function reset(): void {
+    $this->authenticatedCanPostComments = NULL;
   }
 
 }

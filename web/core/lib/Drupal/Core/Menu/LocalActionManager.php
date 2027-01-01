@@ -12,17 +12,21 @@ use Drupal\Core\Plugin\DefaultPluginManager;
 use Drupal\Core\Plugin\Discovery\ContainerDerivativeDiscoveryDecorator;
 use Drupal\Core\Plugin\Discovery\YamlCacheCollectorDiscovery;
 use Drupal\Core\Plugin\Factory\ContainerFactory;
+use Drupal\Core\Plugin\LanguageCacheKeyTrait;
 use Drupal\Core\Routing\RouteMatchInterface;
 use Drupal\Core\Routing\RouteProviderInterface;
 use Drupal\Core\Url;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpKernel\Controller\ArgumentResolverInterface;
 use Drupal\Core\Session\AccountInterface;
+use Symfony\Contracts\Service\ResetInterface;
 
 /**
  * Provides the default local action manager using YML as primary definition.
  */
-class LocalActionManager extends DefaultPluginManager implements LocalActionManagerInterface {
+class LocalActionManager extends DefaultPluginManager implements LocalActionManagerInterface, ResetInterface {
+
+  use LanguageCacheKeyTrait;
 
   /**
    * Provides some default values for all local action plugins.
@@ -72,7 +76,7 @@ class LocalActionManager extends DefaultPluginManager implements LocalActionMana
     $this->moduleHandler = $module_handler;
     $this->factory = new ContainerFactory($this, 'Drupal\Core\Menu\LocalActionInterface');
     $this->alterInfo('menu_local_actions');
-    $this->setCacheBackend($cache_backend, 'local_action_plugins:' . $this->languageManager->getCurrentLanguage()->getId());
+    $this->setCacheBackend($cache_backend, $this->createCacheKey());
   }
 
   /**
@@ -152,6 +156,22 @@ class LocalActionManager extends DefaultPluginManager implements LocalActionMana
     }
     $this->cacheBackend->deleteMultiple($cids);
     $this->definitions = NULL;
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  protected function createCacheKey(): string {
+    return 'local_action_plugins:' . $this->languageManager->getCurrentLanguage()->getId();
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function reset(): void {
+    $this->instances = [];
+    $this->definitions = NULL;
+    $this->cacheKeyIsOutdated = TRUE;
   }
 
 }

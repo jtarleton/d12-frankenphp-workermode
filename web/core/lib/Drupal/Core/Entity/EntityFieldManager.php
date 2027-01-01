@@ -14,6 +14,7 @@ use Drupal\Core\Language\LanguageManagerInterface;
 use Drupal\Core\PreWarm\PreWarmableInterface;
 use Drupal\Core\StringTranslation\StringTranslationTrait;
 use Drupal\Core\TypedData\TypedDataManagerInterface;
+use Symfony\Contracts\Service\ResetInterface;
 
 /**
  * Manages the discovery of entity fields.
@@ -21,7 +22,7 @@ use Drupal\Core\TypedData\TypedDataManagerInterface;
  * This includes field definitions, base field definitions, and field storage
  * definitions.
  */
-class EntityFieldManager implements EntityFieldManagerInterface, PreWarmableInterface {
+class EntityFieldManager implements EntityFieldManagerInterface, PreWarmableInterface, ResetInterface {
 
   use UseCacheBackendTrait;
   use StringTranslationTrait;
@@ -70,7 +71,7 @@ class EntityFieldManager implements EntityFieldManagerInterface, PreWarmableInte
   /**
    * Static cache of base field overrides per entity type and bundle.
    *
-   * @var array
+   * @var array|null
    */
   protected $baseFieldOverrides;
 
@@ -708,6 +709,21 @@ class EntityFieldManager implements EntityFieldManagerInterface, PreWarmableInte
     $label_counter = array_keys($label_counter);
 
     return [$label_counter[0], $all_labels];
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function reset(): void {
+    // Labels are in the language of the request.
+    $this->baseFieldDefinitions = [];
+    $this->fieldDefinitions = [];
+    $this->fieldStorageDefinitions = [];
+    $this->activeFieldStorageDefinitions = [];
+    $this->baseFieldOverrides = NULL;
+    $this->extraFields = NULL;
+    $this->fieldMap = [];
+    $this->fieldMapByFieldType = [];
   }
 
 }

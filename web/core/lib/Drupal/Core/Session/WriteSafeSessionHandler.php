@@ -3,19 +3,25 @@
 namespace Drupal\Core\Session;
 
 use Symfony\Component\HttpFoundation\Session\Storage\Proxy\SessionHandlerProxy;
+use Symfony\Contracts\Service\ResetInterface;
 
 /**
  * Wraps the session handler to prevent writes when not necessary or allowed.
  */
-class WriteSafeSessionHandler extends SessionHandlerProxy implements \SessionHandlerInterface, WriteSafeSessionHandlerInterface, \SessionUpdateTimestampHandlerInterface, \SessionIdInterface {
+class WriteSafeSessionHandler extends SessionHandlerProxy implements \SessionHandlerInterface, WriteSafeSessionHandlerInterface, \SessionUpdateTimestampHandlerInterface, \SessionIdInterface, ResetInterface {
 
   /**
    * The read sessions.
    *
-   * @var array
+   * @var array|null
    *   Session data keyed by the session ID.
    */
   private $readSessions;
+
+  /**
+   * Whether sessions were writable when this handler was created.
+   */
+  private readonly bool $initiallyWritable;
 
   /**
    * Constructs a new write safe session handler.
@@ -30,6 +36,7 @@ class WriteSafeSessionHandler extends SessionHandlerProxy implements \SessionHan
     protected $sessionWritable = TRUE,
   ) {
     parent::__construct($handler);
+    $this->initiallyWritable = (bool) $sessionWritable;
   }
 
   /**
@@ -67,6 +74,14 @@ class WriteSafeSessionHandler extends SessionHandlerProxy implements \SessionHan
    */
   public function isSessionWritable() {
     return $this->sessionWritable;
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function reset(): void {
+    $this->readSessions = NULL;
+    $this->sessionWritable = $this->initiallyWritable;
   }
 
 }

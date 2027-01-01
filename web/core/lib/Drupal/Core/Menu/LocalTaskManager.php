@@ -14,17 +14,21 @@ use Drupal\Core\Language\LanguageManagerInterface;
 use Drupal\Core\Plugin\DefaultPluginManager;
 use Drupal\Core\Plugin\Discovery\ContainerDerivativeDiscoveryDecorator;
 use Drupal\Core\Plugin\Discovery\YamlCacheCollectorDiscovery;
+use Drupal\Core\Plugin\LanguageCacheKeyTrait;
 use Drupal\Core\Routing\RouteMatchInterface;
 use Drupal\Core\Routing\RouteProviderInterface;
 use Drupal\Core\Session\AccountInterface;
 use Drupal\Core\Url;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpKernel\Controller\ArgumentResolverInterface;
+use Symfony\Contracts\Service\ResetInterface;
 
 /**
  * Provides the default local task manager using YML as primary definition.
  */
-class LocalTaskManager extends DefaultPluginManager implements LocalTaskManagerInterface {
+class LocalTaskManager extends DefaultPluginManager implements LocalTaskManagerInterface, ResetInterface {
+
+  use LanguageCacheKeyTrait;
 
   /**
    * {@inheritdoc}
@@ -60,7 +64,7 @@ class LocalTaskManager extends DefaultPluginManager implements LocalTaskManagerI
   /**
    * The local task render arrays for the current route.
    *
-   * @var array
+   * @var array|null
    */
   protected $taskData;
 
@@ -76,14 +80,14 @@ class LocalTaskManager extends DefaultPluginManager implements LocalTaskManagerI
     protected RouteProviderInterface $routeProvider,
     ModuleHandlerInterface $module_handler,
     CacheBackendInterface $cache,
-    LanguageManagerInterface $language_manager,
+    protected LanguageManagerInterface $languageManager,
     protected AccessManagerInterface $accessManager,
     protected AccountInterface $account,
     protected CacheCollectorInterface $yamlCacheCollector,
   ) {
     $this->moduleHandler = $module_handler;
     $this->alterInfo('local_tasks');
-    $this->setCacheBackend($cache, 'local_task_plugins:' . $language_manager->getCurrentLanguage()->getId(), ['local_task']);
+    $this->setCacheBackend($cache, $this->createCacheKey(), ['local_task']);
   }
 
   /**
@@ -142,6 +146,7 @@ class LocalTaskManager extends DefaultPluginManager implements LocalTaskManagerI
   public function getLocalTasksForRoute($route_name) {
     if (!isset($this->instances[$route_name])) {
       $this->instances[$route_name] = [];
+      $this->updateCacheKey();
       if ($cache = $this->cacheBackend->get($this->cacheKey . ':' . $route_name)) {
         $base_routes = $cache->data['base_routes'];
         $parents = $cache->data['parents'];
@@ -377,6 +382,25 @@ class LocalTaskManager extends DefaultPluginManager implements LocalTaskManagerI
       $active = array_intersect_assoc($route_parameters, $raw_variables) == $route_parameters;
     }
     return $active;
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  protected function createCacheKey(): string {
+    return 'local_task_plugins:' . $this->languageManager->getCurrentLanguage()->getId();
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function reset(): void {
+    // Built tabs include access results for the current user and route.
+    $this->instances = [];
+    $this->taskData = NULL;
+    $this->loadingLocalTasks = FALSE;
+    $this->definitions = NULL;
+    $this->cacheKeyIsOutdated = TRUE;
   }
 
 }

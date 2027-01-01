@@ -5618,12 +5618,6 @@ $ignoreErrors[] = [
 	'path' => __DIR__ . '/lib/Drupal/Core/Entity/EntityFieldManager.php',
 ];
 $ignoreErrors[] = [
-	'message' => '#^Property Drupal\\\\Core\\\\Entity\\\\EntityFieldManager\\:\\:\\$baseFieldOverrides \\(array\\) does not accept null\\.$#',
-	'identifier' => 'assign.propertyType',
-	'count' => 2,
-	'path' => __DIR__ . '/lib/Drupal/Core/Entity/EntityFieldManager.php',
-];
-$ignoreErrors[] = [
 	'message' => '#^Method Drupal\\\\Core\\\\Entity\\\\EntityFieldManagerInterface\\:\\:clearCachedFieldDefinitions\\(\\) has no return type specified\\.$#',
 	'identifier' => 'missingType.return',
 	'count' => 1,
@@ -25088,18 +25082,6 @@ $ignoreErrors[] = [
 $ignoreErrors[] = [
 	'message' => '#^Method Drupal\\\\language\\\\ConfigurableLanguageManager\\:\\:updateLockedLanguageWeights\\(\\) has no return type specified\\.$#',
 	'identifier' => 'missingType.return',
-	'count' => 1,
-	'path' => __DIR__ . '/modules/language/src/ConfigurableLanguageManager.php',
-];
-$ignoreErrors[] = [
-	'message' => '#^Property Drupal\\\\language\\\\ConfigurableLanguageManager\\:\\:\\$languageTypes \\(array\\) does not accept null\\.$#',
-	'identifier' => 'assign.propertyType',
-	'count' => 1,
-	'path' => __DIR__ . '/modules/language/src/ConfigurableLanguageManager.php',
-];
-$ignoreErrors[] = [
-	'message' => '#^Property Drupal\\\\language\\\\ConfigurableLanguageManager\\:\\:\\$languageTypesInfo \\(array\\) does not accept null\\.$#',
-	'identifier' => 'assign.propertyType',
 	'count' => 1,
 	'path' => __DIR__ . '/modules/language/src/ConfigurableLanguageManager.php',
 ];

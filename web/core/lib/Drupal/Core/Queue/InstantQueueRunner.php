@@ -7,11 +7,12 @@ namespace Drupal\Core\Queue;
 use Drupal\Core\DestructableInterface;
 use Drupal\Core\Logger\LoggerChannelInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Contracts\Service\ResetInterface;
 
 /**
  * Provides an instant queue runner that processes items in kernel.destruct.
  */
-class InstantQueueRunner implements InstantQueueRunnerInterface, DestructableInterface {
+class InstantQueueRunner implements InstantQueueRunnerInterface, DestructableInterface, ResetInterface {
   use QueueProcessTrait;
 
   /**
@@ -63,6 +64,13 @@ class InstantQueueRunner implements InstantQueueRunnerInterface, DestructableInt
         }
       }
     }
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function reset(): void {
+    $this->queues = [];
   }
 
 }

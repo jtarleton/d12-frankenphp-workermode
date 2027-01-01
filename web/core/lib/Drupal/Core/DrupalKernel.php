@@ -15,7 +15,6 @@ use Drupal\Core\Config\NullStorage;
 use Drupal\Core\DependencyInjection\ContainerBuilder;
 use Drupal\Core\DependencyInjection\ServiceModifierInterface;
 use Drupal\Core\DependencyInjection\ServiceProviderInterface;
-use Drupal\Core\EventSubscriber\RedirectResponseSubscriber;
 use Drupal\Core\DependencyInjection\YamlFileLoader;
 use Drupal\Core\Extension\Extension;
 use Drupal\Core\Extension\ExtensionDiscovery;
@@ -24,8 +23,6 @@ use Drupal\Core\Http\TrustedHostsRequestFactory;
 use Drupal\Core\Installer\InstallerKernel;
 use Drupal\Core\Installer\InstallerRedirectTrait;
 use Drupal\Core\Language\Language;
-use Drupal\Core\Language\LanguageManagerInterface;
-use Drupal\Core\Routing\RedirectDestinationInterface;
 use Drupal\Core\Security\RequestSanitizer;
 use Drupal\Core\Site\Settings;
 use Drupal\Core\Test\TestDatabase;
@@ -40,7 +37,6 @@ use Symfony\Component\HttpFoundation\Session\Storage\MockArraySessionStorage;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Symfony\Component\HttpKernel\TerminableInterface;
-use Symfony\Component\Routing\RequestContextAwareInterface;
 
 /**
  * The DrupalKernel class is the core of Drupal itself.
@@ -1806,108 +1802,6 @@ class DrupalKernel implements DrupalKernelInterface, TerminableInterface {
   }
 
   /**
-   * Gets the services that persistent workers reset between main requests.
-   *
-   * Persistent workers keep every service instance for the next main request.
-   * Services that hold data from the previous request, or data that another
-   * process can change, are reset in place instead of being rebuilt, so every
-   * service that holds a reference to them keeps a valid instance.
-   *
-   * This lists only services that do not have the "kernel.reset" tag yet. They
-   * are reset after the services with the tag.
-   *
-   * Reset methods are called in order, before each main request after the
-   * first, and only for services that were instantiated. A method name that
-   * starts with '?' is only called if the service has that method, for
-   * services whose class depends on the site, such as cache bins.
-   *
-   * @return array<string, string|\Closure>
-   *   Reset method names, or closures that receive the service, keyed by
-   *   service ID.
-   */
-  protected function getRequestResetServices(): array {
-    return [
-      // Hook implementation lists hold hook service instances.
-      'module_handler' => 'resetImplementations',
-      // Configuration saved by another process.
-      'locale.config_manager' => '?reset',
-      'menu_link.static.overrides' => 'reload',
-      // Menu link definitions kept by the private menu tree storage.
-      'plugin.manager.menu.link' => 'resetDefinitions',
-      // Request state.
-      'redirect.destination' => static function (RedirectDestinationInterface $redirect_destination): void {
-        $redirect_destination->set(NULL);
-      },
-      'redirect_response_subscriber' => static function (RedirectResponseSubscriber $subscriber): void {
-        $subscriber->setIgnoreDestination(FALSE);
-      },
-      // Negotiated languages per negotiation method.
-      'language_negotiator' => '?reset',
-      // Resetting all language types at once also deletes a shared cache item.
-      'language_manager' => static function (LanguageManagerInterface $language_manager): void {
-        foreach ($language_manager->getLanguageTypes() as $type) {
-          $language_manager->reset($type);
-        }
-      },
-      // @todo The services below have no reset method. Add one to each and
-      //   use it here instead of setting their properties.
-      // Placeholder results from earlier requests bypass cache invalidation
-      // and cache contexts.
-      'render_cache' => static::resetProperties(['placeholderResultsCache' => []]),
-      // Built tabs include access results for the current user and route.
-      'plugin.manager.menu.local_task' => static::resetProperties(['taskData' => NULL, 'instances' => []]),
-      // Runtime contexts such as the current user and the route's entity.
-      'context.repository' => static::resetProperties(['contexts' => []]),
-      'pager.manager' => static::resetProperties(['pagers' => NULL, 'maxPagerElementId' => -1]),
-      'page_cache_kill_switch' => static::resetProperties(['kill' => FALSE]),
-      // AliasManager::cacheClear() also clears the shared prefix list.
-      'path_alias.manager' => static::resetProperties([
-        'lookupMap' => [],
-        'noPath' => [],
-        'noAlias' => [],
-        'requestedPaths' => [],
-      ]),
-      'Drupal\Core\Queue\InstantQueueRunnerInterface' => static::resetProperties(['queues' => []]),
-      'layout_builder.tempstore_repository' => static::resetProperties(['cache' => []]),
-      // RouteProvider::reset() also invalidates the shared routes cache tag.
-      'router.route_provider' => static::resetProperties(['routes' => []]),
-      // PathValidator replaces the router's context and restores it
-      // afterwards, which leaves a GET context on the router when placeholders
-      // that validate paths render in interleaved fibers. Matching also
-      // accumulates the allowed methods of routes that did not match.
-      'router.no_access_checks' => function (RequestContextAwareInterface $router): void {
-        (static::resetProperties(['allow' => [], 'allowSchemes' => []]))($router);
-        $router->setContext($this->container->get('router.request_context'));
-      },
-    ];
-  }
-
-  /**
-   * Returns a reset that sets properties of a service to the given values.
-   *
-   * This is for services without a reset method. Properties that the class of
-   * the service does not declare are skipped, for example when a module
-   * replaces the class.
-   *
-   * @param array<string, mixed> $values
-   *   The property values, keyed by property name.
-   *
-   * @return \Closure
-   *   A closure that receives the service.
-   */
-  protected static function resetProperties(array $values): \Closure {
-    return static function (object $service) use ($values): void {
-      (function () use ($values): void {
-        foreach ($values as $property => $value) {
-          if (property_exists($this, $property)) {
-            $this->$property = $value;
-          }
-        }
-      })->call($service);
-    };
-  }
-
-  /**
    * Checks whether the loaded container matches the cached definition.
    *
    * Another process that rebuilds or invalidates the container replaces or
@@ -1959,27 +1853,6 @@ class DrupalKernel implements DrupalKernelInterface, TerminableInterface {
     }
     catch (\Throwable $e) {
       $exception = $e;
-    }
-    foreach ($this->getRequestResetServices() as $id => $method) {
-      if (!$this->container->initialized($id)) {
-        continue;
-      }
-      $service = $this->container->get($id);
-      try {
-        if ($method instanceof \Closure) {
-          $method($service);
-        }
-        elseif (!str_starts_with($method, '?')) {
-          $service->$method();
-        }
-        elseif (method_exists($service, $method = substr($method, 1))) {
-          $service->$method();
-        }
-      }
-      catch (\Throwable $e) {
-        // A failing reset must not prevent the remaining resets.
-        $exception ??= $e;
-      }
     }
     $this->resetServices = $exception !== NULL;
     // Retain compatibility with legacy callers until this API is removed.

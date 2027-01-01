@@ -6,11 +6,12 @@ use Drupal\workspaces\Event\WorkspaceSwitchEvent;
 use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
 use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
 use Symfony\Component\HttpFoundation\RequestStack;
+use Symfony\Contracts\Service\ResetInterface;
 
 /**
  * Provides the workspace manager.
  */
-class WorkspaceManager implements WorkspaceManagerInterface {
+class WorkspaceManager implements WorkspaceManagerInterface, ResetInterface {
 
   /**
    * The current active workspace.
@@ -191,6 +192,15 @@ class WorkspaceManager implements WorkspaceManagerInterface {
         $this->doSwitchWorkspace($previous_active_workspace, TRUE);
       }
     }
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function reset(): void {
+    // This does not switch to the live version, because that would also change
+    // the session of the visitor.
+    $this->activeWorkspace = NULL;
   }
 
 }

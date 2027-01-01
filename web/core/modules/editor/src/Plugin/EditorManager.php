@@ -7,6 +7,7 @@ use Drupal\Core\Plugin\DefaultPluginManager;
 use Drupal\Core\Cache\CacheBackendInterface;
 use Drupal\Core\Extension\ModuleHandlerInterface;
 use Drupal\editor\Attribute\Editor;
+use Symfony\Contracts\Service\ResetInterface;
 
 /**
  * Configurable text editor manager.
@@ -16,7 +17,7 @@ use Drupal\editor\Attribute\Editor;
  * @see \Drupal\editor\Plugin\EditorBase
  * @see plugin_api
  */
-class EditorManager extends DefaultPluginManager {
+class EditorManager extends DefaultPluginManager implements ResetInterface {
 
   /**
    * Static cache of attachments.
@@ -100,6 +101,15 @@ class EditorManager extends DefaultPluginManager {
     $this->attachments['drupalSettings'] = $settings;
 
     return $this->attachments;
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function reset(): void {
+    // Attachments include the settings of all formats that were requested.
+    $this->attachments = ['library' => []];
+    $this->editors = [];
   }
 
 }

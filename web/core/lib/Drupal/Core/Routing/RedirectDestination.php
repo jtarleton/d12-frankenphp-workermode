@@ -4,16 +4,17 @@ namespace Drupal\Core\Routing;
 
 use Drupal\Component\Utility\UrlHelper;
 use Symfony\Component\HttpFoundation\RequestStack;
+use Symfony\Contracts\Service\ResetInterface;
 
 /**
  * Provides helpers for redirect destinations.
  */
-class RedirectDestination implements RedirectDestinationInterface {
+class RedirectDestination implements RedirectDestinationInterface, ResetInterface {
 
   /**
    * The destination used by the current request.
    *
-   * @var string
+   * @var string|null
    */
   protected $destination;
 
@@ -65,6 +66,13 @@ class RedirectDestination implements RedirectDestinationInterface {
   public function set($new_destination) {
     $this->destination = $new_destination;
     return $this;
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function reset(): void {
+    $this->destination = NULL;
   }
 
 }

@@ -2,6 +2,8 @@
 
 namespace Drupal\Core\Session;
 
+use Symfony\Contracts\Service\ResetInterface;
+
 /**
  * An implementation of AccountSwitcherInterface.
  *
@@ -9,7 +11,7 @@ namespace Drupal\Core\Session;
  * data for one user is not leaked in to others. It also provides a stack that
  * allows reverting to a previous user after switching.
  */
-class AccountSwitcher implements AccountSwitcherInterface {
+class AccountSwitcher implements AccountSwitcherInterface, ResetInterface {
 
   /**
    * A stack of previous overridden accounts.
@@ -21,7 +23,7 @@ class AccountSwitcher implements AccountSwitcherInterface {
   /**
    * The original state of session saving prior to account switching.
    *
-   * @var bool
+   * @var bool|null
    */
   protected $originalSessionSaving;
 
@@ -73,6 +75,15 @@ class AccountSwitcher implements AccountSwitcherInterface {
       }
     }
     return $this;
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function reset(): void {
+    // An error can prevent that an account is switched back.
+    $this->accountStack = [];
+    $this->originalSessionSaving = NULL;
   }
 
 }

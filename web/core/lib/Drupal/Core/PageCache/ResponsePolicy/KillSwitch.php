@@ -5,11 +5,12 @@ namespace Drupal\Core\PageCache\ResponsePolicy;
 use Drupal\Core\PageCache\ResponsePolicyInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Contracts\Service\ResetInterface;
 
 /**
  * A policy evaluating to static::DENY when the kill switch was triggered.
  */
-class KillSwitch implements ResponsePolicyInterface {
+class KillSwitch implements ResponsePolicyInterface, ResetInterface {
 
   /**
    * A flag indicating whether the kill switch was triggered.
@@ -32,6 +33,13 @@ class KillSwitch implements ResponsePolicyInterface {
    */
   public function trigger() {
     $this->kill = TRUE;
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function reset(): void {
+    $this->kill = FALSE;
   }
 
 }

@@ -8,6 +8,7 @@ use Drupal\Core\Cache\CacheBackendInterface;
 use Drupal\Core\Extension\ModuleHandlerInterface;
 use Drupal\Core\Language\LanguageManagerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Contracts\Service\ResetInterface;
 
 /**
  * Class to manage and lazy load cached views data.
@@ -17,7 +18,7 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
  * the requested table based on this cached data. Table data is only rebuilt
  * when no cache entry for all table data can be retrieved.
  */
-class ViewsData {
+class ViewsData implements ResetInterface {
 
   /**
    * The cache tags to apply to all cache entries.
@@ -68,7 +69,7 @@ class ViewsData {
   /**
    * The current language code.
    *
-   * @var string
+   * @var string|null
    */
   protected $langcode;
 
@@ -79,9 +80,7 @@ class ViewsData {
     protected LanguageManagerInterface $languageManager,
     #[Autowire(service: 'cache.discovery')]
     protected CacheBackendInterface $chainedFastBackend,
-  ) {
-    $this->langcode = $this->languageManager->getCurrentLanguage()->getId();
-  }
+  ) {}
 
   /**
    * Gets all table data.
@@ -175,6 +174,7 @@ class ViewsData {
    *   The prepared cache ID.
    */
   protected function prepareCid($cid) {
+    $this->langcode ??= $this->languageManager->getCurrentLanguage()->getId();
     return $cid . ':' . $this->langcode;
   }
 
@@ -289,6 +289,17 @@ class ViewsData {
     $this->allStorage = [];
     $this->fullyLoaded = FALSE;
     Cache::invalidateTags(['views_data']);
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function reset(): void {
+    $this->storage = [];
+    $this->allStorage = [];
+    $this->fullyLoaded = FALSE;
+    $this->loading = FALSE;
+    $this->langcode = NULL;
   }
 
 }

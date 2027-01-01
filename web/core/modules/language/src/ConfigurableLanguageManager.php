@@ -24,21 +24,21 @@ class ConfigurableLanguageManager extends LanguageManager implements Configurabl
   /**
    * The language negotiator.
    *
-   * @var \Drupal\language\LanguageNegotiatorInterface
+   * @var \Drupal\language\LanguageNegotiatorInterface|null
    */
   protected $negotiator;
 
   /**
    * Local cache for language type configuration data.
    *
-   * @var array
+   * @var array|null
    */
   protected $languageTypes;
 
   /**
    * Local cache for language type information.
    *
-   * @var array
+   * @var array|null
    */
   protected $languageTypesInfo;
 
@@ -514,6 +514,23 @@ class ConfigurableLanguageManager extends LanguageManager implements Configurabl
     if (isset($this->negotiatedLanguages[$type]) && isset($this->negotiatedMethods[$type])) {
       return $this->negotiatedMethods[$type];
     }
+  }
+
+  /**
+   * Forgets what belongs to one request.
+   *
+   * Unlike ::reset(), this does not delete the shared cache item.
+   */
+  public function resetRequestState(): void {
+    // The language request subscriber sets the negotiator again.
+    $this->negotiator = NULL;
+    $this->initialized = FALSE;
+    $this->initializing = [];
+    $this->negotiatedLanguages = [];
+    $this->negotiatedMethods = [];
+    $this->languageTypes = NULL;
+    $this->languageTypesInfo = NULL;
+    $this->languages = [];
   }
 
 }

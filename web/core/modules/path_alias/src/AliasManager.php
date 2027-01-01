@@ -8,11 +8,12 @@ use Drupal\Core\Language\LanguageInterface;
 use Drupal\Core\Language\LanguageManagerInterface;
 use Drupal\Core\Utility\FiberResumeType;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Contracts\Service\ResetInterface;
 
 /**
  * The default alias manager implementation.
  */
-class AliasManager implements AliasManagerInterface {
+class AliasManager implements AliasManagerInterface, ResetInterface {
 
   /**
    * Holds the map of path lookups per language.
@@ -211,6 +212,18 @@ class AliasManager implements AliasManagerInterface {
       }
     }
     $this->pathPrefixes->clear();
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function reset(): void {
+    // Another process may have changed the aliases. The prefix list is a shared
+    // cache, so this does not clear it, unlike ::cacheClear().
+    $this->lookupMap = [];
+    $this->noPath = [];
+    $this->noAlias = [];
+    $this->requestedPaths = [];
   }
 
 }

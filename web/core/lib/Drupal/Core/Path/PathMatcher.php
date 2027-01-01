@@ -5,16 +5,17 @@ namespace Drupal\Core\Path;
 use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\Routing\RouteMatchInterface;
 use Drupal\Core\Url;
+use Symfony\Contracts\Service\ResetInterface;
 
 /**
  * Provides a path matcher.
  */
-class PathMatcher implements PathMatcherInterface {
+class PathMatcher implements PathMatcherInterface, ResetInterface {
 
   /**
    * The default front page.
    *
-   * @var string
+   * @var string|null
    */
   protected $frontPage;
 
@@ -91,6 +92,13 @@ class PathMatcher implements PathMatcherInterface {
         ->get('page.front') ?? '';
     }
     return $this->frontPage;
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function reset(): void {
+    $this->frontPage = NULL;
   }
 
 }

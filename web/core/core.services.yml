@@ -721,6 +721,8 @@ services:
   module_handler:
     class: Drupal\Core\Extension\ModuleHandler
     arguments: ['%app.root%', '%container.modules%', '@keyvalue', '@callable_resolver', '@cache.bootstrap']
+    tags:
+      - { name: kernel.reset, method: resetImplementations }
   Drupal\Core\Extension\ModuleHandlerInterface: '@module_handler'
   module_installer:
     class: Drupal\Core\Extension\ModuleInstaller
@@ -887,6 +889,8 @@ services:
   plugin.manager.menu.link:
     class: Drupal\Core\Menu\MenuLinkManager
     arguments: ['@menu.tree_storage', '@menu_link.static.overrides', '@module_handler', '@menu_link.yaml_cache_collector']
+    tags:
+      - { name: kernel.reset, method: resetDefinitions }
   Drupal\Core\Menu\MenuLinkManagerInterface: '@plugin.manager.menu.link'
   menu.link_tree:
     class: Drupal\Core\Menu\MenuLinkTree
@@ -954,6 +958,8 @@ services:
   menu_link.static.overrides:
     class: Drupal\Core\Menu\StaticMenuLinkOverrides
     arguments: ['@config.factory']
+    tags:
+      - { name: kernel.reset, method: reload }
   Drupal\Core\Menu\StaticMenuLinkOverridesInterface: '@menu_link.static.overrides'
   request_stack:
     class: Symfony\Component\HttpFoundation\RequestStack
@@ -1112,6 +1118,7 @@ services:
     class: Drupal\Core\StringTranslation\TranslationManager
     autowire: true
     tags:
+      - { name: kernel.reset, method: resetRequestState }
       - { name: service_collector, tag: string_translator, call: addTranslator }
   Drupal\Core\StringTranslation\TranslationInterface: '@string_translation'
   typed_data_manager:
@@ -1161,6 +1168,7 @@ services:
     class: Drupal\Core\Routing\RouteProvider
     arguments: ['@database', '@state', '@path.current', '@cache.data', '@path_processor_manager', '@cache_tags.invalidator', '@cache.routes', 'router', '@language_manager']
     tags:
+      - { name: kernel.reset, method: resetRequestState }
       - { name: backend_overridable }
   Drupal\Core\Routing\RouteProviderInterface: '@router.route_provider'
   router.route_provider.lazy_builder:

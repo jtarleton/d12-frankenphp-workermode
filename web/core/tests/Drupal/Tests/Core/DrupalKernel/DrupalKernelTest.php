@@ -285,18 +285,6 @@ EOD;
     $this->assertSame([], $services['unused']->calls);
   }
 
-  /**
-   * Tests resetting protected properties of a service without reset method.
-   */
-  public function testResetProperties(): void {
-    $service = new TestResettableService();
-    $service->reset();
-    $reset = TestResetKernel::resetPropertiesFor(['state' => [], 'undeclared' => TRUE]);
-    $reset($service);
-    $this->assertSame([], $service->getState());
-    $this->assertFalse(property_exists($service, 'undeclared'));
-  }
-
 }
 
 /**
@@ -322,13 +310,6 @@ class TestResetKernel extends DrupalKernel {
    * The container with the services to reset.
    */
   public ContainerInterface $resetContainer;
-
-  /**
-   * Returns a reset that sets properties of a service.
-   */
-  public static function resetPropertiesFor(array $values): \Closure {
-    return static::resetProperties($values);
-  }
 
   /**
    * Resets the services for the next request.

@@ -8,11 +8,12 @@ use Drupal\Core\Cache\UseCacheBackendTrait;
 use Drupal\Core\Extension\ModuleHandlerInterface;
 use Drupal\Core\Language\LanguageManagerInterface;
 use Drupal\Core\TypedData\TypedDataManagerInterface;
+use Symfony\Contracts\Service\ResetInterface;
 
 /**
  * Provides discovery and retrieval of entity type bundles.
  */
-class EntityTypeBundleInfo implements EntityTypeBundleInfoInterface {
+class EntityTypeBundleInfo implements EntityTypeBundleInfoInterface, ResetInterface {
 
   use UseCacheBackendTrait;
 
@@ -131,6 +132,14 @@ class EntityTypeBundleInfo implements EntityTypeBundleInfoInterface {
     Cache::invalidateTags(['entity_bundles']);
     // Entity bundles are exposed as data types, clear that cache too.
     $this->typedDataManager->clearCachedDefinitions();
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function reset(): void {
+    // Labels are in the language of the request.
+    $this->bundleInfo = [];
   }
 
 }

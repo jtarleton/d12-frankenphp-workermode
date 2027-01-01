@@ -480,4 +480,14 @@ class RouteProvider implements CacheableRouteProviderInterface, PreloadableRoute
     return $this->getRoutesByNames($alias_route_names);
   }
 
+  /**
+   * Forgets what belongs to one request.
+   *
+   * Unlike ::reset(), this does not invalidate the shared cache tag.
+   */
+  public function resetRequestState(): void {
+    $this->routes = [];
+    $this->extraCacheKeyParts = [];
+  }
+
 }

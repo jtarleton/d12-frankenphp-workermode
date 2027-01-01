@@ -5,6 +5,7 @@ namespace Drupal\Core\Render;
 use Drupal\Core\Cache\Context\CacheContextsManager;
 use Drupal\Core\Cache\VariationCacheFactoryInterface;
 use Symfony\Component\HttpFoundation\RequestStack;
+use Symfony\Contracts\Service\ResetInterface;
 
 /**
  * Adds automatic placeholdering to the RenderCache.
@@ -37,7 +38,7 @@ use Symfony\Component\HttpFoundation\RequestStack;
  * #lazy_builder callback set, which means that in the worst case, it will need
  * to be re-rendered.
  */
-class PlaceholderingRenderCache extends RenderCache {
+class PlaceholderingRenderCache extends RenderCache implements ResetInterface {
 
   /**
    * Stores rendered results for automatically placeholdered elements.
@@ -179,6 +180,13 @@ class PlaceholderingRenderCache extends RenderCache {
       return $this->placeholderResultsCache[$placeholder];
     }
     return FALSE;
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function reset(): void {
+    $this->placeholderResultsCache = [];
   }
 
 }

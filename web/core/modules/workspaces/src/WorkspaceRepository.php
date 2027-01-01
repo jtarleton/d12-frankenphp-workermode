@@ -7,11 +7,12 @@ use Drupal\Component\Graph\Graph;
 use Drupal\Core\Cache\Cache;
 use Drupal\Core\Cache\CacheBackendInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
+use Symfony\Contracts\Service\ResetInterface;
 
 /**
  * Provides the default workspace tree lookup operations.
  */
-class WorkspaceRepository implements WorkspaceRepositoryInterface {
+class WorkspaceRepository implements WorkspaceRepositoryInterface, ResetInterface {
 
   /**
    * An array of tree items, keyed by workspace IDs and sorted in tree order.
@@ -138,6 +139,13 @@ class WorkspaceRepository implements WorkspaceRepositoryInterface {
     $this->tree = NULL;
 
     return $this;
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function reset(): void {
+    $this->tree = NULL;
   }
 
 }

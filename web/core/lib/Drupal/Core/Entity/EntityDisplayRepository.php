@@ -8,11 +8,12 @@ use Drupal\Core\Extension\ModuleHandlerInterface;
 use Drupal\Core\Language\LanguageInterface;
 use Drupal\Core\Language\LanguageManagerInterface;
 use Drupal\Core\StringTranslation\StringTranslationTrait;
+use Symfony\Contracts\Service\ResetInterface;
 
 /**
  * Provides a repository for entity display objects (view modes and form modes).
  */
-class EntityDisplayRepository implements EntityDisplayRepositoryInterface {
+class EntityDisplayRepository implements EntityDisplayRepositoryInterface, ResetInterface {
 
   use UseCacheBackendTrait;
   use StringTranslationTrait;
@@ -271,6 +272,14 @@ class EntityDisplayRepository implements EntityDisplayRepositoryInterface {
       ]);
     }
     return $entity_form_display;
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function reset(): void {
+    // Labels are in the language of the request.
+    $this->displayModeInfo = [];
   }
 
 }

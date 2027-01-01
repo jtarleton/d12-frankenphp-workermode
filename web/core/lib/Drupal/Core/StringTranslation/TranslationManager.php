@@ -44,8 +44,8 @@ class TranslationManager implements TranslationInterface, TranslatorInterface {
    */
   protected $defaultLangcode;
 
-  public function __construct(LanguageDefault $default_language) {
-    $this->defaultLangcode = $default_language->get()->getId();
+  public function __construct(protected LanguageDefault $defaultLanguage) {
+    $this->defaultLangcode = $defaultLanguage->get()->getId();
   }
 
   /**
@@ -204,6 +204,15 @@ class TranslationManager implements TranslationInterface, TranslatorInterface {
     foreach ($this->sortedTranslators as $translator) {
       $translator->reset();
     }
+  }
+
+  /**
+   * Forgets the language of a request.
+   *
+   * Unlike ::reset(), this is not meant to be called during a request.
+   */
+  public function resetRequestState(): void {
+    $this->defaultLangcode = $this->defaultLanguage->get()->getId();
   }
 
 }

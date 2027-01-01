@@ -13,11 +13,12 @@ use Drupal\workspaces\Event\WorkspacePublishEvent;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Contracts\Service\ResetInterface;
 
 /**
  * Provides a class for CRUD operations on workspace associations.
  */
-class WorkspaceTracker implements WorkspaceTrackerInterface, EventSubscriberInterface {
+class WorkspaceTracker implements WorkspaceTrackerInterface, EventSubscriberInterface, ResetInterface {
 
   /**
    * The table for the workspace association storage.
@@ -559,6 +560,14 @@ class WorkspaceTracker implements WorkspaceTrackerInterface, EventSubscriberInte
     }
 
     return $id_field_map[$entity_type_id];
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function reset(): void {
+    $this->associatedRevisions = [];
+    $this->associatedInitialRevisions = [];
   }
 
 }
