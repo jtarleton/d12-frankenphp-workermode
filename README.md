@@ -35,6 +35,10 @@ Check the running worker for state that leaks between requests:
 
 Run the related core tests with `ddev exec bash .ddev/frankenphp/suites.sh`.
 
+Compare batches in worker and classic mode, each on its own test site:
+
+    ddev exec bash .ddev/frankenphp/isolation.sh /tmp/isolation
+
 ## Changes to core
 
 Run `git log 4ebb9d4f..main` for the source and purpose of each one.
@@ -51,4 +55,5 @@ The custom changes were made with AI assistance (Claude).
 
 - `suites.sh` reports 13 failures. Nine also occur with only the merge requests and prototype patches. Four are new tests for #3626107 that expect the kernel not to reboot, which the prototype does.
 - Several services still depend on the prototype's fixed list in `DrupalKernel` instead of declaring a reset method.
+- After an `\Error` outside the HTTP kernel, for example in a middleware, the worker answers with status 200, and the shutdown functions of that request run during the next one. Classic mode answers with 500.
 - The full core test suite was not run.

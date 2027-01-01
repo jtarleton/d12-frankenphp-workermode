@@ -1,6 +1,6 @@
 # Drupal in FrankenPHP worker mode: progress log
 
-**Last updated:** 30 December 2026, at commit `489c81b5`
+**Last updated:** 1 January 2027, at commit `1b3dfced`
 
 **Status:** the experiment works in our tests. It is not ready for production.
 
@@ -171,7 +171,7 @@ Commit `ea0de86b`. `DatabaseLockBackend` registers its cleanup as a shutdown fun
 
 ### Batch fix
 
-Commit `9e5ad513`, on the branch `fix/batch-leak`. It isn't on `main` yet.
+Commit `9e5ad513`, merged on 1 January 2027.
 
 `batch_get()` keeps the current batch in a static variable, and nothing resets it. Its comment says that this is on purpose. `BatchStorage::load()` checks that a batch belongs to the session of the user, but `/batch` only calls it when there is no batch in memory. In a worker, there can be one from an earlier request.
 
@@ -185,6 +185,15 @@ In the simulation, an administrator started a batch. Then a visitor who wasn't l
 `_batch_queue()` has a similar problem. If a batch that runs within one request fails halfway, its remaining steps stay in memory. The next request ran one of them instead of its own.
 
 The kernel now forgets both before each main request. The administrator's batch still runs to the end, because each request loads it from the database.
+
+**On FrankenPHP**, 1 January 2027: `isolation.sh` runs nine batch scenarios with the real `index.php`, in classic mode and with one worker. Each run has its own test site on MariaDB. Each response names the worker that sent it, so a restart can't hide a leak.
+
+| Code | Classic mode | Worker |
+|---|---|---|
+| Without the fix (`489c81b5`) | 0 violations | 53 violations |
+| With the fix (`1b3dfced`) | 0 violations | 0 violations |
+
+The harness can also leak a batch on purpose. The worker run then reports it, and the classic run doesn't.
 
 ## Verification
 
@@ -380,7 +389,9 @@ These are worth keeping. They make the better story.
 - [x] Run `check-leaks.php` on the FrankenPHP worker and record [the output](#the-leak-check-on-frankenphp).
 - [ ] Run `check-leaks.php` on unmodified core in FrankenPHP, to show that the checks fail without the fixes.
 - [x] Check batch jobs. They leaked, see [the batch fix](#batch-fix).
-- [ ] Merge `fix/batch-leak`, then run `check-leaks.php` again. It has a new check for this, which hasn't run on FrankenPHP yet.
+- [x] Merge `fix/batch-leak`, then run `check-leaks.php` again. All 19 checks pass on FrankenPHP.
+- [ ] Clean up after an `\Error` outside the HTTP kernel. `terminate()` doesn't run, so the shutdown functions of that request run during the next one, as the next visitor. The status is also 200 instead of 500.
+- [ ] Test batches with the installer, `update.php`, Drush, visitors who disconnect and several workers.
 - [ ] Look for other `static` variables in functions. Resetting services doesn't clear those.
 - [x] Fix the PHPStan errors in `NavigationRendererTest` and `HelperTest`.
 - [ ] Replace the patch for #3626158. We use !17257. The issue now lists !17486 as the current approach.
