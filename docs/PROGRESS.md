@@ -260,6 +260,16 @@ These are the medians of two runs.
 
 **For subclasses:** some protected properties with configuration or a request are gone, such as `$config` in `HtmlResponseAttachmentsProcessor`. A class that extends one of these needs a change.
 
+### Static variables
+
+Resetting the services doesn't clear static variables, static properties or PHP settings. `statics.php` lists them all: core had 50 static variables and 87 static properties. [STATICS.md](STATICS.md) has the review.
+
+18 kinds of leftover state failed a test in the worker and passed in classic mode. All of them are fixed. The worst one: the second time somebody rebuilt the content permissions in the same worker, Drupal deleted them, started nothing, and reported success. Every published page then answered with 403.
+
+Five more fixes come from reading the code, without a test that failed first. STATICS.md names them, and what is still open.
+
+**For subclasses:** `TranslateFormBase::$filterValues` is gone, and `$ajaxTriggerButtons` in `ViewsFormAjaxHelperTrait` is now a `WeakMap`.
+
 ## Verification
 
 ### Who checked what
@@ -462,7 +472,8 @@ These are worth keeping. They make the better story.
 - [ ] Write a core test for that fix.
 - [ ] If PHP displays errors, answer with 500 after an error while sending. Symfony's runner sends the response, so the kernel can't catch it.
 - [ ] Test batches with the installer, `update.php`, Drush, visitors who disconnect and several workers.
-- [ ] Look for other `static` variables in functions. Resetting services doesn't clear those.
+- [x] Look for other `static` variables in functions. See [the statics](#static-variables).
+- [ ] Test the [open statics](STATICS.md#still-open), and the packages in `vendor/`.
 - [x] Fix the PHPStan errors in `NavigationRendererTest` and `HelperTest`.
 - [ ] Replace the patch for #3626158. We use !17257. The issue now lists !17486 as the current approach.
 - [x] Move the remaining 18 services from the fixed list in `DrupalKernel` to the tag. See [the change](#services-that-reset-themselves).
