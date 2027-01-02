@@ -30,4 +30,15 @@ class PersistentDatabaseLockBackend extends DatabaseLockBackend {
     $this->lockId = 'persistent';
   }
 
+  /**
+   * Forgets which locks the previous request acquired, without releasing them.
+   *
+   * Otherwise a later request in the same process would extend such a lock
+   * instead of being refused, and could not acquire it again after another
+   * process released it.
+   */
+  public function resetRequestState(): void {
+    $this->locks = [];
+  }
+
 }

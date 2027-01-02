@@ -21,6 +21,13 @@ class DatabaseLockBackend extends LockBackendAbstract implements DestructableInt
   const TABLE_NAME = 'semaphore';
 
   /**
+   * Whether releasing the locks on shutdown is registered for this request.
+   *
+   * NULL for a backend that does not release its locks on shutdown.
+   */
+  private ?bool $releaseRegistered = NULL;
+
+  /**
    * Constructs a new DatabaseLockBackend.
    *
    * @param \Drupal\Core\Database\Connection $database
@@ -32,14 +39,15 @@ class DatabaseLockBackend extends LockBackendAbstract implements DestructableInt
     // __destruct() is causing problems with garbage collections, register a
     // shutdown function instead.
     drupal_register_shutdown_function([$this, 'releaseAll']);
+    $this->releaseRegistered = TRUE;
   }
 
   /**
    * {@inheritdoc}
    */
-  public function destruct() {
-    // When one kernel handles several requests, the shutdown function only runs
-    // for the first one, because it is registered when this is instantiated.
+  public function destruct(): void {
+    // When one kernel handles several requests, do not wait for the shutdown
+    // function: release the locks when the request is terminated.
     $this->releaseAll();
   }
 
@@ -49,6 +57,14 @@ class DatabaseLockBackend extends LockBackendAbstract implements DestructableInt
   #[\NoDiscard]
   public function acquire($name, $timeout = 30.0) {
     $name = $this->normalizeName($name);
+
+    if ($this->releaseRegistered === FALSE) {
+      // Shutdown functions run once, and a persistent worker handles more than
+      // one request. A request that ends with exit or with a fatal error is not
+      // terminated, so without this its locks would stay until they expire.
+      drupal_register_shutdown_function([$this, 'releaseAll']);
+      $this->releaseRegistered = TRUE;
+    }
 
     // Insure that the timeout is at least 1 ms.
     $timeout = max($timeout, 0.001);
@@ -164,6 +180,9 @@ class DatabaseLockBackend extends LockBackendAbstract implements DestructableInt
    * {@inheritdoc}
    */
   public function releaseAll($lock_id = NULL) {
+    if ($this->releaseRegistered) {
+      $this->releaseRegistered = FALSE;
+    }
     // Only attempt to release locks if any were acquired.
     if (!empty($this->locks)) {
       $this->locks = [];

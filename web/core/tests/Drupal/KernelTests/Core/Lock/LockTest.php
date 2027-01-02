@@ -6,6 +6,7 @@ namespace Drupal\KernelTests\Core\Lock;
 
 use Drupal\Core\Database\Database;
 use Drupal\Core\Lock\DatabaseLockBackend;
+use Drupal\Core\Lock\PersistentDatabaseLockBackend;
 use Drupal\KernelTests\KernelTestBase;
 use Drupal\TestTools\Attribute\ShareEnvironment;
 use PHPUnit\Framework\Attributes\Group;
@@ -102,6 +103,44 @@ class LockTest extends KernelTestBase {
 
     $is_free = $this->lock->lockMayBeAvailable('lock_a');
     $this->assertTrue($is_free, 'Re-acquired lock has been released.');
+  }
+
+  /**
+   * Tests that every request of a worker releases its locks on shutdown.
+   */
+  public function testReleaseOnShutdownOfLaterRequest(): void {
+    // The first request ends normally.
+    $this->assertTrue($this->lock->acquire('lock_a'));
+    $this->lock->destruct();
+    _drupal_shutdown_request();
+    $this->lock->releaseAll();
+    $this->assertSame([], drupal_register_shutdown_function());
+
+    // The second one ends with exit: only the shutdown functions run.
+    $this->assertTrue($this->lock->acquire('lock_a'));
+    _drupal_shutdown_request();
+    $this->assertTrue($this->lock->lockMayBeAvailable('lock_a'), 'The lock has been released.');
+  }
+
+  /**
+   * Tests that a worker does not remember persistent locks.
+   */
+  public function testPersistentLockOfPreviousRequest(): void {
+    $lock = new PersistentDatabaseLockBackend($this->container->get('database'));
+    $other_process = new PersistentDatabaseLockBackend($this->container->get('database'));
+    $this->assertTrue($lock->acquire('lock_a'));
+    $lock->resetRequestState();
+    $this->assertFalse($lock->acquire('lock_a'), 'A later request cannot acquire the lock.');
+
+    $other_process->release('lock_a');
+    $this->assertTrue($lock->acquire('lock_a'), 'The lock is available after another process released it.');
+    $lock->resetRequestState();
+    $other_process->release('lock_a');
+    $this->assertTrue($lock->acquire('lock_a'), 'The lock is available again.');
+
+    // It never releases its locks on shutdown.
+    _drupal_shutdown_request();
+    $this->assertFalse($lock->lockMayBeAvailable('lock_a'));
   }
 
 }
