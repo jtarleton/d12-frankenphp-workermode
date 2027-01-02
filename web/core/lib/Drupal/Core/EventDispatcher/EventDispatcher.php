@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Drupal\Core\EventDispatcher;
 
 use Symfony\Component\EventDispatcher\EventDispatcher as SymfonyEventDispatcher;
-use Symfony\Contracts\Service\ResetInterface;
 
 /**
  * Removes listeners added at runtime when it is reset.
@@ -15,8 +14,12 @@ use Symfony\Contracts\Service\ResetInterface;
  * while a request is handled, are removed by ::reset(). A kernel that handles
  * several requests resets this service between them, so that such listeners
  * only apply to the request that added them.
+ *
+ * This does not implement \Symfony\Contracts\Service\ResetInterface, because
+ * Symfony copies the definition of a service that it configures by interface.
+ * Objects that were added to the definition as a subscriber would be copies.
  */
-class EventDispatcher extends SymfonyEventDispatcher implements ResetInterface {
+class EventDispatcher extends SymfonyEventDispatcher {
 
   /**
    * Whether the container has finished registering listeners.

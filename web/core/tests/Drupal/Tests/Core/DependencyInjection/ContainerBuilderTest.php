@@ -12,6 +12,7 @@ use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\PreserveGlobalState;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use Symfony\Component\DependencyInjection\Definition;
+use Symfony\Contracts\Service\ResetInterface;
 
 /**
  * Tests Drupal\Core\DependencyInjection\ContainerBuilder.
@@ -99,6 +100,38 @@ class ContainerBuilderTest extends UnitTestCase {
     class_alias(TestInterface::class, 'Symfony\Component\Config\Resource\ResourceInterface');
     $container = new ContainerBuilder();
     $this->assertFalse($container->isTrackingResources());
+  }
+
+  /**
+   * Tests that services which are still in use keep their state.
+   */
+  public function testResetKeepsStateOfServices(): void {
+    $service = new class() implements ResetInterface {
+
+      /**
+       * Whether the service was reset.
+       */
+      public bool $reset = FALSE;
+
+      /**
+       * {@inheritdoc}
+       */
+      public function reset(): void {
+        $this->reset = TRUE;
+      }
+
+    };
+    $container = new ContainerBuilder();
+    $container->register('service', $service::class);
+    $old = $container->get('service');
+    $container->reset();
+    $this->assertFalse($old->reset);
+    $this->assertNotSame($old, $container->get('service'));
+
+    // The state is only removed if the container is shut down.
+    $old = $container->get('service');
+    $container->reset(TRUE);
+    $this->assertTrue($old->reset);
   }
 
 }

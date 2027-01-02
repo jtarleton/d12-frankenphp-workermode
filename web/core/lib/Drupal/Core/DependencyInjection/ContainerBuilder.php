@@ -93,7 +93,18 @@ class ContainerBuilder extends SymfonyContainerBuilder implements ContainerInter
         $persist_services[$id] = $this->services[$id];
       }
     }
-    parent::reset($shutdown);
+    if ($shutdown) {
+      parent::reset(TRUE);
+    }
+    else {
+      // Only drop the references, like the container that is used at runtime.
+      // The parent also resets the services, but objects that were created
+      // before the container was rebuilt still use them. For example, the
+      // current user would become anonymous in the middle of a request.
+      // @see \Drupal\Component\DependencyInjection\Container::reset()
+      $this->privates = $this->factories = [];
+      $this->resetEnvCache();
+    }
     $this->services = $persist_services;
   }
 
