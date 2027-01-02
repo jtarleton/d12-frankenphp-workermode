@@ -67,4 +67,5 @@ The custom changes were made with AI assistance (Claude).
 - `suites.sh` reports 12 failures. Eight also occur with only the merge requests and prototype patches. Four are new tests for #3626107 that expect the kernel not to reboot, which the prototype does.
 - Other services may still keep request data. The search so far was a script and a review, not a full inventory.
 - If PHP displays errors, an error while a response is being sent gives status 200 in a worker and 500 in classic mode. With `display_errors` off, both give 500.
-- The full core test suite was not run.
+- The 16 build tests of core were not run. Everything else was, the browser tests in both modes: see [the full test suite](docs/SUITE.md).
+- A worker reads `settings.php` once. Restart the workers after changing it.

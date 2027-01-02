@@ -395,7 +395,7 @@ Median response time over four administrator pages, on `main`, in two runs:
 
 That is roughly 30% less. Treat it as a hint, not a benchmark. The "new kernel" case runs in a warm PHP process, so it isn't PHP-FPM.
 
-For comparison, ptmkenny reports that his Behat suite went from 2 hours with nginx and PHP-FPM to 1 hour 44 minutes in worker mode. He calls his numbers unreliable too.
+For comparison, ptmkenny reports that their Behat suite went from 2 hours with nginx and PHP-FPM to 1 hour 44 minutes in worker mode. They call these numbers unreliable too.
 
 ### Limits
 
@@ -406,7 +406,7 @@ For comparison, ptmkenny reports that his Behat suite went from 2 hours with ngi
 - The first version requested `/search/node`, which returns a 404 on the test site. `compare-worker.php` requests `/admin/people` instead.
 - `compare-worker.php` has only run on SQLite so far, not on the MariaDB database that DDEV uses.
 - No contrib modules, translations or multisite.
-- The full core test suite hasn't run.
+- The full core test suite has run in both modes since. See [SUITE.md](SUITE.md).
 
 ### Reproduce it
 
@@ -440,8 +440,8 @@ James set the direction and made the decisions. Claude, an AI assistant, did the
 | 30 December, 8:37 | It starts with a question: "is frankenPHP different than FPM". |
 | 8:40 | "Is that something we can work on?" We read the core issues. |
 | 9:03 | We study #3626107. First prototype and first leak test, on 11.x. |
-| 9:17 | We read ptmkenny's code. It's far ahead of ours, so we drop our prototype and look for what his is missing. |
-| 9:41 | Three small patches with tests, for bugs that weren't on his list. |
+| 9:17 | We read ptmkenny's code. It's far ahead of ours, so we drop our prototype and look for what theirs is missing. |
+| 9:41 | Three small patches with tests, for bugs that weren't on their list. |
 | Until 11:42 | This repository: DDEV with FrankenPHP on PHP 8.5, all upstream patches, the `kernel.reset` tag, the lock fix and a leak check for the live worker. |
 | From 11:41 | PHP 8.5 built from source, so everything could be tested on `main`. This log. |
 
@@ -466,7 +466,10 @@ These are worth keeping. They make the better story.
 5. **Noise that looked like leaks.** Random form tokens made identical pages look different. The control run exposed it.
 6. **"The fix breaks the administrator's own batch."** It didn't. PHP's built-in server keeps the session ID between requests, so the visitor in our simulation overwrote the administrator's session. FrankenPHP clears that ID. The simulation does too now.
 7. **"Revoked access stays."** We saw that nothing in the service file resets the entity type manager, which keeps access results, and expected a leak. There is none: that service gets the tag automatically. The test was worth writing anyway.
-8. **"The patches are clean."** They were on 11.x, the only version we could run that morning. On `main`, PHPStan found two errors in the new tests.
+8. **"Other workers know about a change at once."** Not for new fields, menus, plugins, routes and languages. The full test suite showed it.
+9. **"The leftover search is clean."** Our search for leftovers listed the cache lookups that a worker never forgets. We read past the line, and found it again through a performance test.
+10. **"The same 12 tests fail, and nothing else."** True for the directories that `related.sh` runs. The full suite had five more, all broken by our own changes to core.
+11. **"The patches are clean."** They were on 11.x, the only version we could run that morning. On `main`, PHPStan found two errors in the new tests.
 
 ## Open problems and next steps
 
@@ -488,7 +491,7 @@ These are worth keeping. They make the better story.
 - [x] Run `check-leaks.php` again with that change, after rebuilding the caches. All 19 checks pass on FrankenPHP.
 - [x] Measure what the extra resets cost: about 0.1 ms for an anonymous article page that takes 5 ms, and nothing measurable for the login page.
 - [ ] Measure the same for signed-in pages and multilingual sites.
-- [ ] Check what workers do with plugin definitions, theme registries and permissions that another process changes.
+- [x] Check what workers do with plugin definitions, theme registries and permissions that another process changes. They kept old copies. See [SUITE.md](SUITE.md).
 - [ ] Resolve the 12 failing tests.
 - [x] Add the worker comparison as `compare-worker.php`.
 - [ ] Run `compare-worker.php` in DDEV, on MariaDB.

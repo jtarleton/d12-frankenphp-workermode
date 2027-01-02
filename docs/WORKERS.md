@@ -1,6 +1,6 @@
 # Several workers at once
 
-Until now every test used one worker and one visitor at a time. `ConcurrencyTest` uses four workers and up to 16 requests at the same moment. Every test also runs in classic mode. Core needed no changes for this.
+Until now every test used one worker and one visitor at a time. `ConcurrencyTest` uses four workers and up to 16 requests at the same moment. Every test also runs in classic mode. These tests needed no changes to core. The [full test suite](SUITE.md) later found changes that other workers do **not** see without one, such as new fields, menus and plugins. Those are fixed.
 
 ## What we tested
 
@@ -40,7 +40,7 @@ A busy site in worker mode should use one of these, or keep an eye on the number
 
 ## Still open
 
-- **Memory after module changes** grows slowly, by about 0.1 MiB per change. We have not looked for the cause.
+- **Memory after module changes** grows slowly, by about 0.1 MiB per change. We have not looked for the cause. Each worker also remembered every page and block address it looked up in a cache. That is fixed, but we have not measured the memory again.
 - **Several servers** that share one database.
 - **A long run.** The longest one took about a minute.
 - **More workers than four,** and contributed modules.

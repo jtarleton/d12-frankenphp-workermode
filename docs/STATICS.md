@@ -76,3 +76,7 @@ These come from reading the code:
 - Closures that capture a reference were listed, and only checked by name and place.
 - The packages were listed and read quickly, not tested. The one to look at first is the task queue of `guzzlehttp/promises`, which registers its shutdown function once.
 - Contributed and custom modules. The script also reads those in `web/modules`.
+
+## Later: services, not only static variables
+
+Running [core's full test suite](SUITE.md) showed that services keep more than this search of static variables could find. Two scripts look for that: `suite/retained.php` compares services between two requests, and `suite/unreset.php` reads the code for properties that nothing empties.
