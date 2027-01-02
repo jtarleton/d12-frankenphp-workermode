@@ -57,6 +57,14 @@ final class RequestEnding implements EventSubscriberInterface {
           throw new \Error('Deliberate failure while sending.');
         });
 
+      case 'fragment':
+        return new StreamedResponse(function () use ($request): void {
+          // BigPipe handles each part of a page as a request of its own.
+          \Drupal::requestStack()->push($request->duplicate());
+          print 'partial';
+          throw new \Error('Deliberate failure while sending a fragment.');
+        });
+
       case 'shutdown':
         drupal_register_shutdown_function([self::class, 'fail']);
         drupal_register_shutdown_function([self::class, 'cleanUp'], $marker . 'second');

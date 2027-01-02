@@ -120,7 +120,7 @@ class DrupalKernel implements DrupalKernelInterface, TerminableInterface {
   /**
    * Holds the bootstrap container.
    *
-   * @var \Symfony\Component\DependencyInjection\ContainerInterface
+   * @var \Symfony\Component\DependencyInjection\ContainerInterface|null
    */
   protected $bootstrapContainer;
 
@@ -766,6 +766,15 @@ class DrupalKernel implements DrupalKernelInterface, TerminableInterface {
             $this->prepared = FALSE;
             $this->container->get('request_stack')->pop();
           }
+          if (!empty($runtime_mode['worker'])) {
+            // If sending a response fails while a part of it is handled as a
+            // subrequest, that request is still on the stack. The next request
+            // would be its subrequest.
+            $request_stack = $this->container->get('request_stack');
+            do {
+              $left = $request_stack->pop();
+            } while ($left !== NULL);
+          }
         }
       }
     }
@@ -808,9 +817,8 @@ class DrupalKernel implements DrupalKernelInterface, TerminableInterface {
       }
       if ($reboot) {
         // Retain compatibility with legacy callers until this API is removed.
-        // It uses the memory cache, so reset before the container is unset.
         // @phpstan-ignore function.deprecated
-        drupal_static_reset();
+        drupal_static_reset('clear_all_skip_deprecation');
         $this->shutdown();
         $this->bootstrapContainer = NULL;
         $this->serviceYamls = $this->serviceProviderClasses = $this->serviceProviders = [];
@@ -882,7 +890,8 @@ class DrupalKernel implements DrupalKernelInterface, TerminableInterface {
   private function endWorker(\Throwable $error): void {
     parse_str($_SERVER['APP_RUNTIME_MODE'] ?? '', $runtime_mode);
     if (!empty($runtime_mode['worker'])) {
-      _drupal_exception_handler($error);
+      // settings.php can replace the exception handler of Drupal.
+      (get_exception_handler() ?? '_drupal_exception_handler')($error);
       exit;
     }
   }
@@ -1919,7 +1928,7 @@ class DrupalKernel implements DrupalKernelInterface, TerminableInterface {
     $this->resetServices = $exception !== NULL;
     // Retain compatibility with legacy callers until this API is removed.
     // @phpstan-ignore function.deprecated
-    drupal_static_reset();
+    drupal_static_reset('clear_all_skip_deprecation');
     if ($exception !== NULL) {
       throw $exception;
     }

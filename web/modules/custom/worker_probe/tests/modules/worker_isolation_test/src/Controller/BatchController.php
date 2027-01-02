@@ -24,6 +24,7 @@ final class BatchController {
       'uid' => (int) \Drupal::currentUser()->id(),
       'batch' => array_map(fn ($set) => (string) $set['title'], $batch['sets'] ?? []),
       'messages' => $messages,
+      'parent' => \Drupal::requestStack()->getParentRequest()?->getRequestUri(),
     ]);
   }
 

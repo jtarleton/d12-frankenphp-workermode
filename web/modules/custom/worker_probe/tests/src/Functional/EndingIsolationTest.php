@@ -30,6 +30,7 @@ class EndingIsolationTest extends WorkerIsolationTestBase {
     'memory' => NULL,
     'timeout' => NULL,
     'stream' => NULL,
+    'fragment' => NULL,
     'terminate' => 200,
     'shutdown' => 200,
     'disconnect' => NULL,
@@ -134,7 +135,8 @@ class EndingIsolationTest extends WorkerIsolationTestBase {
       $problems[] = "$ending: the request of A did not continue on the server";
     }
     $observed = json_decode((string) $response->getBody(), TRUE);
-    if ($response->getStatusCode() !== 200 || $observed !== ['uid' => 0, 'batch' => [], 'messages' => []]) {
+    $expected = ['uid' => 0, 'batch' => [], 'messages' => [], 'parent' => NULL];
+    if ($response->getStatusCode() !== 200 || $observed !== $expected) {
       $problems[] = "$ending: B got {$response->getStatusCode()} " . json_encode($observed);
     }
     return [
