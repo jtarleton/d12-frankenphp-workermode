@@ -4,7 +4,10 @@
  * @file
  * Measures what the resets cost that the kernel's old list did not have.
  *
- * Usage: ddev exec php .ddev/frankenphp/reset-cost.php [rounds]
+ * Usage: ddev exec php .ddev/frankenphp/reset-cost.php [rounds] [old list]
+ *
+ * The old list is a file with the IDs of the services that were reset before.
+ * With "print" instead of a number, this only prints the current list.
  *
  * One kernel handles the same anonymous pages with and without the new resets,
  * in alternating order. Each URL is new, so the page cache never has it.
@@ -51,7 +54,13 @@ $container = $kernel->getContainer();
 $property = new ReflectionProperty($container, 'parameters');
 $all = $property->getValue($container);
 $old = $all;
-$old['kernel.resettable_services'] = array_diff_key($all['kernel.resettable_services'], array_flip(ADDED));
+if (($argv[1] ?? NULL) === 'print') {
+  ob_end_clean();
+  exit(implode("\n", array_keys($all['kernel.resettable_services'])) . "\n");
+}
+$old['kernel.resettable_services'] = isset($argv[2])
+  ? array_intersect_key($all['kernel.resettable_services'], array_flip(file($argv[2], FILE_IGNORE_NEW_LINES)))
+  : array_diff_key($all['kernel.resettable_services'], array_flip(ADDED));
 $skipped = count($all['kernel.resettable_services']) - count($old['kernel.resettable_services']);
 
 $handle = function (string $path) use ($kernel, $url): float {

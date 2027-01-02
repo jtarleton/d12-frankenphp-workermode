@@ -14,6 +14,9 @@
 
 declare(strict_types=1);
 
+use Drupal\Core\Entity\EntityInterface;
+use Drupal\Core\Entity\EntityHandlerInterface;
+use Symfony\Component\DependencyInjection\ContainerInterface;
 use Drupal\Core\Authentication\AuthenticationProviderInterface;
 use Drupal\Core\DrupalKernel;
 use Drupal\user\Entity\User;
@@ -62,7 +65,10 @@ foreach ($container->get('router.route_provider')->getAllRoutes() as $name => $r
 $codes = [];
 foreach ([TRUE, FALSE] as $admin->on) {
   foreach (array_unique($paths) as $path) {
-    $request = Request::create('http://localhost' . $path, server: ['SCRIPT_NAME' => '/index.php', 'SCRIPT_FILENAME' => getcwd() . '/index.php']);
+    $request = Request::create('http://localhost' . $path, server: [
+      'SCRIPT_NAME' => '/index.php',
+      'SCRIPT_FILENAME' => getcwd() . '/index.php',
+    ]);
     try {
       $response = $kernel->handle($request);
       $code = $response->getStatusCode();
@@ -91,7 +97,7 @@ function describe(mixed $value, array $services, int $depth, array $seen = []): 
     return $value;
   }
   $class = get_class($value);
-  if (!$depth || isset($services[spl_object_id($value)]) || isset($seen[spl_object_id($value)]) || $value instanceof Closure || $value instanceof UnitEnum || $value instanceof Symfony\Component\DependencyInjection\ContainerInterface || $value instanceof DrupalKernel) {
+  if (!$depth || isset($services[spl_object_id($value)]) || isset($seen[spl_object_id($value)]) || $value instanceof Closure || $value instanceof UnitEnum || $value instanceof ContainerInterface || $value instanceof DrupalKernel) {
     return $class;
   }
   return [$class => properties($value, $services, $depth - 1, $seen)];
@@ -151,13 +157,13 @@ foreach ($used as $id => $service) {
 }
 // Handlers and entities also hold data of the request that created them.
 $held = [];
-$find = function (mixed $value, string $path, int $depth) use (&$find, &$held, $used_ids): void {
+$find = function (mixed $value, string $path, int $depth) use (&$find, &$held): void {
   if (is_array($value) && $depth) {
     foreach ($value as $key => $item) {
       $find($item, "$path [$key]", $depth - 1);
     }
   }
-  elseif ($value instanceof Drupal\Core\Entity\EntityHandlerInterface || $value instanceof Drupal\Core\Entity\EntityInterface) {
+  elseif ($value instanceof EntityHandlerInterface || $value instanceof EntityInterface) {
     $held[] = "$path: " . get_class($value);
   }
 };

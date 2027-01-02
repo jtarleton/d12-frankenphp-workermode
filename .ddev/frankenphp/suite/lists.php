@@ -9,7 +9,13 @@
  */
 
 $root = '/var/www/html/web/';
-$types = ['Unit' => 'cli', 'Kernel' => 'cli', 'Functional' => 'browser', 'FunctionalJavascript' => 'javascript', 'Build' => 'build'];
+$types = [
+  'Unit' => 'cli',
+  'Kernel' => 'cli',
+  'Functional' => 'browser',
+  'FunctionalJavascript' => 'javascript',
+  'Build' => 'build',
+];
 $lists = [];
 $files = new RegexIterator(new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root . 'core', FilesystemIterator::SKIP_DOTS)), '/Test\.php$/');
 foreach ($files as $file) {

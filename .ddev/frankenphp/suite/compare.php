@@ -37,7 +37,11 @@ function results(string $directory): array {
       ];
     }
     if (!$xml) {
-      $tests["(no report) " . basename($name)] = ['status' => 'no report', 'file' => basename($name), 'message' => "exit $exit after $seconds s"];
+      $tests["(no report) " . basename($name)] = [
+        'status' => 'no report',
+        'file' => basename($name),
+        'message' => "exit $exit after $seconds s",
+      ];
     }
   }
   return [$tests, $files];
