@@ -14,6 +14,7 @@ use Drupal\Core\Cache\DatabaseBackend;
 use Drupal\Core\ClassLoader\BackwardsCompatibilityClassLoader;
 use Drupal\Core\Config\BootstrapConfigStorageFactory;
 use Drupal\Core\Config\NullStorage;
+use Drupal\Core\Database\Database;
 use Drupal\Core\DependencyInjection\ContainerBuilder;
 use Drupal\Core\DependencyInjection\ServiceModifierInterface;
 use Drupal\Core\DependencyInjection\ServiceProviderInterface;
@@ -772,6 +773,10 @@ class DrupalKernel implements DrupalKernelInterface, TerminableInterface {
     static::bootEnvironment();
 
     try {
+      if ($type === self::MAIN_REQUEST && $this->handlingRequests === 0) {
+        // This must precede the first use of the database by this request.
+        Database::replaceLostConnections();
+      }
       $reboot = $type === self::MAIN_REQUEST && $this->resetServices && $this->handlingRequests === 0;
       if ($reboot && function_exists('batch_get')) {
         // Neither drupal_static_reset() nor a new container clears the current

@@ -572,6 +572,34 @@ abstract class Database {
   }
 
   /**
+   * Replaces the open connections that the database server no longer answers.
+   *
+   * A persistent application server keeps connections open between requests.
+   * They can be lost in the meantime, or during the previous request. Call this
+   * only between requests: no statement is ever repeated, because it is unknown
+   * whether the server ran a statement if the connection was lost.
+   *
+   * A connection that cannot be replaced remains as it is. As without a
+   * persistent application server, only a request that uses it fails.
+   *
+   * @internal
+   */
+  public static function replaceLostConnections(): void {
+    foreach (self::$connections as $key => $targets) {
+      foreach ($targets as $target => $connection) {
+        if (!$connection->isClientConnectionAlive()) {
+          try {
+            $connection->replaceClientConnection(self::openConnection($key, $target));
+          }
+          catch (\Exception) {
+            // The first statement on this connection fails.
+          }
+        }
+      }
+    }
+  }
+
+  /**
    * Instructs the system to temporarily ignore a given key/target.
    *
    * At times we need to temporarily disable replica queries. To do so, call

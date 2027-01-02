@@ -252,6 +252,45 @@ abstract class Connection {
   }
 
   /**
+   * Checks whether the database server still answers on this connection.
+   *
+   * This sends a statement without side effects. It does not use ::query(), so
+   * that it is not logged and dispatches no events.
+   *
+   * @return bool
+   *   FALSE if the client connection was lost.
+   *
+   * @internal
+   */
+  public function isClientConnectionAlive(): bool {
+    try {
+      // The client can also trigger a warning about the lost connection.
+      return @$this->connection->query('SELECT 1') !== FALSE;
+    }
+    catch (\Throwable) {
+      return FALSE;
+    }
+  }
+
+  /**
+   * Replaces a lost client connection by the one of a new connection object.
+   *
+   * Services keep a reference to this object, so it must remain in use. The
+   * database server has rolled back what was not committed, so the state of the
+   * transactions is discarded as well.
+   *
+   * @param static $new
+   *   A new connection to the same database.
+   *
+   * @internal
+   */
+  public function replaceClientConnection(self $new): void {
+    $this->transactionManager()->voidClientTransaction();
+    $this->connection = $new->connection;
+    $this->transactionManager = $this->driverTransactionManager();
+  }
+
+  /**
    * Returns the default query options for any given query.
    *
    * A given query can be customized with a number of option flags in an
