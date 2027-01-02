@@ -270,9 +270,9 @@ Five more fixes come from reading the code, without a test that failed first. ST
 
 **For subclasses:** `TranslateFormBase::$filterValues` is gone, and `$ajaxTriggerButtons` in `ViewsFormAjaxHelperTrait` is now a `WeakMap`.
 
-### A lost database connection
+### The database connection
 
-After a lost connection, the next visitor got an error 500 and the worker ended. The kernel now checks the open connections before each main request and replaces the lost ones. It never repeats a statement. [DATABASE.md](DATABASE.md) has the tests and a comparison with the upstream proposal.
+After a lost connection, the next visitor got an error 500 and the worker ended. A connection that survived passed on open transactions, temporary tables, locks and settings. The kernel now closes the connections at the end of each request, and they open again when needed. It never repeats a statement. [DATABASE.md](DATABASE.md) has the tests and a comparison with the upstream proposal.
 
 ## Verification
 
@@ -494,7 +494,8 @@ These are worth keeping. They make the better story.
 - [ ] Open issues for the three custom fixes, the lock fix and the batch fix. We found no existing issues for the three fixes. For the batch fix we did one web search, and we haven't searched for the lock fix.
 - [ ] Offer the tag on #3626107. It applies to unmodified core and its tests pass.
 - [x] Recover from a lost database connection, and compare with #3494917. See [DATABASE.md](DATABASE.md).
-- [ ] Reset the settings, temporary tables and named locks of a database connection that stays open.
+- [x] Reset the settings, temporary tables and named locks of a database connection.
+- [ ] Test the `database.replica` service after a visitor saves something.
 
 Before posting anything there:
 

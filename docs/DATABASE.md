@@ -1,20 +1,37 @@
-# Losing the database
+# The database connection
 
-A worker keeps its database connection between requests. The server can end that connection: it restarts, or the connection was idle for too long. Classic mode opens a new connection for each request, so it doesn't have this problem.
+A worker kept its database connection between requests. That caused two problems: the connection could be lost, and it passed on what the previous request had left on it. Classic mode opens a new connection for each request, so it has neither.
 
 ## What went wrong
 
-Without the fix, the request after a lost connection got an error 500 and the worker ended. This happened after an idle loss and after all five kinds of loss during a request. The visitor who got the error had nothing to do with the cause. Classic mode passed the same tests.
+**A lost connection.** The server can end a connection: it restarts, or the connection was idle for too long. The next request then got an error 500 and the worker ended. This happened after an idle loss and after all five kinds of loss during a request.
+
+**A connection that survives.** These all reached the next visitor in a worker, and none did in classic mode:
+
+| The first request leaves | The next request |
+|---|---|
+| A transaction that SQL opened (`autocommit = 0`) | Its own changes are lost, without an error |
+| A temporary table with the name of a real one | Gets an error, because it sees the temporary table |
+| A named lock | The lock stays taken, even if nobody visits |
+| A session setting or a variable | Finds the changed value |
+| Another active connection | Uses that connection |
+| Connection details under a key | Connects with those, even if it adds its own |
+| An ignored replica | Ignores it too |
+| A query log | Goes on logging, and can read the earlier queries |
+
+Core itself does little of this on normal pages. A module, a migration or custom code can.
 
 ## The fix
 
-Before each main request, the kernel sends `SELECT 1` on every open connection. If there is no answer, it opens a new connection inside the same `Connection` object, because services keep a reference to that object. The old transaction state is discarded, including its callbacks.
+At the end of each request in a worker, the kernel calls `Database::endRequest()`. It closes the connections, and undoes what the request changed in the `Database` class. The `Connection` objects stay, because services keep a reference to them. They connect again when the next request first uses them. If a request was not terminated, this happens before the next one.
 
-**Nothing is ever repeated.** A request that loses its connection fails, as in classic mode. The next request works.
+**Nothing is ever repeated.** A request that loses its connection fails, as in classic mode. The next request works. If the server can't be reached, only requests that use the database fail.
 
-If the server can't be reached, only requests that use the database fail. The worker ends after each failed request, and works again once the server is back.
+Our first fix checked with `SELECT 1` whether a connection still answered, and kept it if it did. That solved the first problem but not the second, so we replaced it.
 
-The check took about 9 µs per request in DDEV, where the database runs on the same machine. A new connection took about 256 µs. Over a network, the check costs one round trip.
+**The cost:** about 0.2 to 0.3 ms per page in DDEV, where the database runs on the same machine. A cached page went from 0.51 to 0.73 ms, and a new one from 2.8 to 3.1 ms. Classic mode pays for the connection too. Over a network, or with encryption, it costs more.
+
+MySQL can also reset a connection without closing it, but PHP's PDO driver doesn't offer that.
 
 ## Tests
 
@@ -33,10 +50,14 @@ After each loss, a logged-in and an anonymous visitor get a normal page from the
 
 **Control:** a deliberately faulty page repeats the query after a loss. The test then finds two rows instead of one.
 
-`LostConnectionTest` is the test for core. It passes with the `mysql`, `mysqli` and `pgsql` drivers, and is skipped for SQLite.
+`DatabaseSessionTest` leaves each item of the second table behind, and compares what the next visitor finds. All of them failed before the fix, and pass now.
+
+`EndRequestTest` is the test for core. It passes with the `mysql`, `mysqli` and `pgsql` drivers, and is skipped for SQLite.
 
 ```
 ddev exec bash .ddev/frankenphp/database-loss.sh /tmp/database-loss
+ddev exec bash .ddev/frankenphp/isolation.sh /tmp/session DatabaseSessionTest
+ddev exec php .ddev/frankenphp/page-time.php
 ```
 
 ## The upstream proposal
@@ -51,7 +72,8 @@ The two approaches don't exclude each other.
 
 ## Still open
 
-- **Settings of a connection that survives.** `SET SESSION`, temporary tables and named locks stay on a connection between requests. Classic mode loses them with the connection. Nothing resets them yet, and this isn't tested.
-- **A connection that is dropped silently.** If a firewall discards packets without closing the connection, the check can wait for a long time. Any other query would too. Not tested.
-- **The `replica` target and other databases.** The code covers them, but the tests only use the default connection.
+- **The `database.replica` service.** It keeps the connection that it was created with. If a visitor should avoid the replica after saving something, code that uses this service may still read from it. Found by reading, not tested.
+- **Objects that keep a statement.** The connection stays open as long as something holds a query result. The next request still gets a new connection. We saw no such case in the tests.
+- **A connection that is dropped silently** in the middle of a request. Classic mode has the same problem.
+- **Persistent connections of PDO.** If `settings.php` turns them on, closing doesn't end them. Classic mode shares them as well.
 - **PostgreSQL in a real worker.** Only the core test ran on it.

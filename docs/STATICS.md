@@ -61,7 +61,7 @@ These come from reading the code:
 - **The same for every request:** the field type maps of the database drivers, `Unicode::encodingFromBOM()`, `Environment::getUploadMaxSize()`, `GDToolkit::checkAvifSupport()`, `MenuTreeStorage::preSave()`, the empty `Attribute` objects that are cloned before use, and the parsers of annotations.
 - **Keyed by what they depend on:** `FileCache::$cached` (checks the time of the file), `NaturalSort::$collators` (language), `Html::$classes`, `ResourceTypeRepository`, `WorkspaceTracker::getIdField()`.
 - **Set again before each use:** `MailFormatHelper::$urls`, `TemporaryQueryGuard`, `CssOptimizer::loadFile()`.
-- **Belongs to the process:** `Settings`, `Drupal::$container`, the connections and settings of `Database`.
+- **Belongs to the process:** `Settings`, `Drupal::$container`, the connection objects of `Database`. We first put its other properties here too. That was wrong: the active connection, ignored targets, logs and added connection details all reached the next visitor. `Database::endRequest()` resets them now, see [DATABASE.md](DATABASE.md).
 
 ## Still open
 
