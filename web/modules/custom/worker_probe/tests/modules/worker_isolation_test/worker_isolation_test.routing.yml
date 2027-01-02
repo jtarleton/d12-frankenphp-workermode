@@ -58,3 +58,13 @@ worker_isolation_test.delete_field:
   defaults: { _controller: '\Drupal\worker_isolation_test\Controller\ProcessController::deleteField' }
   options: { no_cache: TRUE }
   requirements: { _access: 'TRUE' }
+worker_isolation_test.database:
+  path: '/worker-isolation/database'
+  defaults: { _controller: '\Drupal\worker_isolation_test\Controller\DatabaseController::report' }
+  options: { no_cache: TRUE }
+  requirements: { _access: 'TRUE' }
+worker_isolation_test.database_write:
+  path: '/worker-isolation/database/{kind}'
+  defaults: { _controller: '\Drupal\worker_isolation_test\Controller\DatabaseController::write' }
+  options: { no_cache: TRUE }
+  requirements: { _access: 'TRUE' }
