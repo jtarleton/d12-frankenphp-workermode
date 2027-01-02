@@ -10,7 +10,7 @@ A worker kept its database connection between requests. That caused two problems
 
 | The first request leaves | The next request |
 |---|---|
-| A transaction that SQL opened (`autocommit = 0`) | Its own changes are lost, without an error |
+| A transaction that SQL opened (`autocommit = 0`) | Changes outside a transaction are lost, without an error. Starting a transaction, as saving content does, fails with an error |
 | A temporary table with the name of a real one | Gets an error, because it sees the temporary table |
 | A named lock | The lock stays taken, even if nobody visits |
 | A session setting or a variable | Finds the changed value |
@@ -18,6 +18,8 @@ A worker kept its database connection between requests. That caused two problems
 | Connection details under a key | Connects with those, even if it adds its own |
 | An ignored replica | Ignores it too |
 | A query log | Goes on logging, and can read the earlier queries |
+
+`DatabaseSessionTest` covers each row, except that the error when starting a transaction was only reproduced with plain PDO.
 
 Core itself does little of this on normal pages. A module, a migration or custom code can.
 
