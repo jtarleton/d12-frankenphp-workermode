@@ -73,9 +73,9 @@ So services have to stay in memory, and each one has to drop the state that belo
 
 Drupal core has discussed this since 2014 in [#2218651](https://www.drupal.org/project/drupal/issues/2218651). Drupal 11.4 adopted Symfony Runtime, which already contains a FrankenPHP worker loop. What's missing is core code that is safe to run in it.
 
-**ptmkenny did most of the groundwork.** He found the leaks by running his own site's test suites in worker mode, opened core issues for them, and published his patches in [drupal_frankenphp_worker_mode](https://github.com/ptmkenny/drupal_frankenphp_worker_mode). This repository builds on that work.
+**ptmkenny did most of the groundwork.** They found the leaks by running their own site's test suites in worker mode, opened core issues for them, and published the patches in [drupal_frankenphp_worker_mode](https://github.com/ptmkenny/drupal_frankenphp_worker_mode). This repository builds on that work.
 
-His prototype keeps all services and resets a fixed list of 35 of them inside `DrupalKernel`. [#3626107](https://www.drupal.org/project/drupal/issues/3626107) asks for something better: let each service declare its own reset method.
+Their prototype keeps all services and resets a fixed list of 35 of them inside `DrupalKernel`. [#3626107](https://www.drupal.org/project/drupal/issues/3626107) asks for something better: let each service declare its own reset method.
 
 ### Issue status
 
@@ -269,6 +269,10 @@ Resetting the services doesn't clear static variables, static properties or PHP 
 Five more fixes come from reading the code, without a test that failed first. STATICS.md names them, and what is still open.
 
 **For subclasses:** `TranslateFormBase::$filterValues` is gone, and `$ajaxTriggerButtons` in `ViewsFormAjaxHelperTrait` is now a `WeakMap`.
+
+### A lost database connection
+
+After a lost connection, the next visitor got an error 500 and the worker ended. The kernel now checks the open connections before each main request and replaces the lost ones. It never repeats a statement. [DATABASE.md](DATABASE.md) has the tests and a comparison with the upstream proposal.
 
 ## Verification
 
@@ -489,7 +493,8 @@ These are worth keeping. They make the better story.
 
 - [ ] Open issues for the three custom fixes, the lock fix and the batch fix. We found no existing issues for the three fixes. For the batch fix we did one web search, and we haven't searched for the lock fix.
 - [ ] Offer the tag on #3626107. It applies to unmodified core and its tests pass.
-- [ ] Review #3494917. A worker that sits idle can lose its database connection.
+- [x] Recover from a lost database connection, and compare with #3494917. See [DATABASE.md](DATABASE.md).
+- [ ] Reset the settings, temporary tables and named locks of a database connection that stays open.
 
 Before posting anything there:
 
