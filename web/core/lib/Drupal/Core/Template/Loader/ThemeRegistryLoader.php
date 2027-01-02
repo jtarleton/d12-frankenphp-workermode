@@ -3,6 +3,7 @@
 namespace Drupal\Core\Template\Loader;
 
 use Drupal\Core\Theme\Registry;
+use Symfony\Contracts\Service\ResetInterface;
 use Twig\Error\LoaderError;
 use Twig\Loader\FilesystemLoader;
 
@@ -11,7 +12,7 @@ use Twig\Loader\FilesystemLoader;
  *
  * Allows for template inheritance based on the currently active template.
  */
-class ThemeRegistryLoader extends FilesystemLoader {
+class ThemeRegistryLoader extends FilesystemLoader implements ResetInterface {
 
   /**
    * Constructs a new ThemeRegistryLoader object.
@@ -70,6 +71,15 @@ class ThemeRegistryLoader extends FilesystemLoader {
     // The parent implementation does unnecessary work that triggers
     // deprecations in PHP 8.1.
     return $this->findTemplate($name) ?: '';
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function reset(): void {
+    // The path of a template depends on the theme of the request.
+    $this->cache = [];
+    $this->errorCache = [];
   }
 
 }

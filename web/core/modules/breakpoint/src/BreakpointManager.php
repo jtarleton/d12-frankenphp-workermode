@@ -71,7 +71,7 @@ class BreakpointManager extends DefaultPluginManager implements BreakpointManage
   /**
    * Static cache of breakpoints keyed by group.
    *
-   * @var array
+   * @var array|null
    */
   protected $breakpointsByGroup;
 
@@ -218,6 +218,15 @@ class BreakpointManager extends DefaultPluginManager implements BreakpointManage
    */
   public function clearCachedDefinitions() {
     parent::clearCachedDefinitions();
+    $this->breakpointsByGroup = NULL;
+    $this->instances = [];
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function resetRequestState(): void {
+    parent::resetRequestState();
     $this->breakpointsByGroup = NULL;
     $this->instances = [];
   }

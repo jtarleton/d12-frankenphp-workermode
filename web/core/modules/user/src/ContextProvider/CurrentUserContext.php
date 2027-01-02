@@ -17,32 +17,23 @@ class CurrentUserContext implements ContextProviderInterface {
   use StringTranslationTrait;
 
   /**
-   * The user storage.
-   *
-   * @var \Drupal\user\UserStorageInterface
-   */
-  protected $userStorage;
-
-  /**
    * Constructs a new CurrentUserContext.
    *
    * @param \Drupal\Core\Session\AccountInterface $account
    *   The current user.
-   * @param \Drupal\Core\Entity\EntityTypeManagerInterface $entity_type_manager
+   * @param \Drupal\Core\Entity\EntityTypeManagerInterface $entityTypeManager
    *   The entity type manager.
    */
   public function __construct(
     protected AccountInterface $account,
-    EntityTypeManagerInterface $entity_type_manager,
-  ) {
-    $this->userStorage = $entity_type_manager->getStorage('user');
-  }
+    protected EntityTypeManagerInterface $entityTypeManager,
+  ) {}
 
   /**
    * {@inheritdoc}
    */
   public function getRuntimeContexts(array $unqualified_context_ids) {
-    $current_user = $this->userStorage->load($this->account->id());
+    $current_user = $this->entityTypeManager->getStorage('user')->load($this->account->id());
 
     if ($current_user) {
       // @todo Do not validate protected fields to avoid bug in TypedData,

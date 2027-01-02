@@ -18,7 +18,7 @@ class FormatterPluginManager extends DefaultPluginManager {
   /**
    * An array of formatter options for each field type.
    *
-   * @var array
+   * @var array|null
    */
   protected $formatterOptions;
 
@@ -186,6 +186,14 @@ class FormatterPluginManager extends DefaultPluginManager {
       return !empty($this->formatterOptions[$field_type]) ? $this->formatterOptions[$field_type] : [];
     }
     return $this->formatterOptions;
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function resetRequestState(): void {
+    parent::resetRequestState();
+    $this->formatterOptions = NULL;
   }
 
   /**

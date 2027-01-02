@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Drupal\Core\DependencyInjection\Compiler;
 
+use Drupal\Core\Cache\CacheCollectorInterface;
+use Drupal\Core\Plugin\DefaultPluginManager;
+use Drupal\Core\Utility\FileParsingCacheCollectorBase;
 use Symfony\Component\DependencyInjection\Compiler\CompilerPassInterface;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Exception\InvalidArgumentException;
@@ -45,6 +48,7 @@ class RegisterResettableServicesPass implements CompilerPassInterface {
     $container->getParameterBag()->remove('container.behavior_describing_tags');
 
     $methods = $priorities = [];
+    $this->tagCachedServices($container);
     foreach ($container->findTaggedServiceIds(self::TAG, TRUE) as $id => $tags) {
       $definition = $container->getDefinition($id);
       if (!$definition->isShared()) {
@@ -67,6 +71,31 @@ class RegisterResettableServicesPass implements CompilerPassInterface {
     uksort($methods, static fn (string $a, string $b): int => ($priorities[$b] ?? 0) <=> ($priorities[$a] ?? 0));
 
     $container->setParameter('kernel.resettable_services', $methods);
+  }
+
+  /**
+   * Adds the tag to all plugin managers and cache collectors.
+   *
+   * Both keep a copy of something in a shared cache, which another process can
+   * change. This does not use autoconfiguration, because not all modules enable
+   * it, and a module can not know that its service needs this.
+   */
+  private function tagCachedServices(ContainerBuilder $container): void {
+    foreach ($container->getDefinitions() as $definition) {
+      $class = $container->getParameterBag()->resolveValue($definition->getClass());
+      // A proxy creates the original service, which has a definition as well.
+      if (!$class || $definition->isAbstract() || $definition->isSynthetic() || !$definition->isShared() || str_contains($class, '\\ProxyClass\\')) {
+        continue;
+      }
+      $reflection = $container->getReflectionClass($class, FALSE);
+      if ($reflection?->isSubclassOf(DefaultPluginManager::class)) {
+        $definition->addTag(self::TAG, ['method' => 'resetRequestState']);
+      }
+      // Parsed files are compared by their modification time.
+      elseif ($reflection?->implementsInterface(CacheCollectorInterface::class) && !$reflection->isSubclassOf(FileParsingCacheCollectorBase::class)) {
+        $definition->addTag(self::TAG, ['method' => $reflection->hasMethod('resetRequestState') ? 'resetRequestState' : 'reset']);
+      }
+    }
   }
 
 }

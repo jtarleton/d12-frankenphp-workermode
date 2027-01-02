@@ -178,4 +178,13 @@ class LibraryDiscoveryCollector extends CacheCollector implements LibraryDiscove
     $this->cid = NULL;
   }
 
+  /**
+   * Forgets the data of the current request, without clearing any cache.
+   */
+  public function resetRequestState(): void {
+    $this->reset();
+    // This belongs to the theme of the request.
+    $this->cid = NULL;
+  }
+
 }

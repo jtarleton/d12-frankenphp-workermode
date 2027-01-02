@@ -12,11 +12,12 @@ use Drupal\Core\Entity\RevisionableStorageInterface;
 use Drupal\Core\Field\FieldDefinitionInterface;
 use Drupal\file\FileUsage\FileUsageInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Contracts\Service\ResetInterface;
 
 /**
  * Retrieves file references.
  */
-class FileReferenceResolver {
+class FileReferenceResolver implements ResetInterface {
 
   /**
    * The number of revisions that are queried and returned per entity type.
@@ -273,6 +274,15 @@ class FileReferenceResolver {
       }
     }
     return FALSE;
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function reset(): void {
+    // Another process can add a field, which can give access to a file.
+    $this->fileFields = [];
+    $this->fieldColumns = [];
   }
 
 }

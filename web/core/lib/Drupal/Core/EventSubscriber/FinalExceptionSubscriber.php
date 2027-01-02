@@ -14,6 +14,7 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Event\ExceptionEvent;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Symfony\Component\HttpKernel\KernelEvents;
+use Symfony\Contracts\Service\ResetInterface;
 
 /**
  * Last-chance handler for exceptions: the final exception subscriber.
@@ -34,11 +35,11 @@ use Symfony\Component\HttpKernel\KernelEvents;
  * text response. If it's a displayable error and the error level is configured
  * to be verbose, then a helpful backtrace is also printed.
  */
-class FinalExceptionSubscriber implements EventSubscriberInterface {
+class FinalExceptionSubscriber implements EventSubscriberInterface, ResetInterface {
   use StringTranslationTrait;
 
   /**
-   * @var string
+   * @var string|null
    *
    * One of the error level constants defined in bootstrap.inc.
    */
@@ -219,6 +220,14 @@ class FinalExceptionSubscriber implements EventSubscriberInterface {
       $error['%file'] = substr($error['%file'], $root_length + 1);
     }
     return $error;
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function reset(): void {
+    // Details of an error must not be shown after they were turned off.
+    $this->errorLevel = NULL;
   }
 
 }

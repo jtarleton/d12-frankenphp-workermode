@@ -99,6 +99,8 @@ class PathMatcher implements PathMatcherInterface, ResetInterface {
    */
   public function reset(): void {
     $this->frontPage = NULL;
+    // An expression can contain the path of the front page.
+    $this->regexes = [];
   }
 
 }

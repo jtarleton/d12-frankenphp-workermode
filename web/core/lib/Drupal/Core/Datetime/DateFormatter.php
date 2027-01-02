@@ -6,16 +6,17 @@ use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Language\Language;
 use Drupal\Core\Language\LanguageManagerInterface;
-use Drupal\Core\StringTranslation\TranslationInterface;
 use Drupal\Core\StringTranslation\StringTranslationTrait;
+use Drupal\Core\StringTranslation\TranslationInterface;
 use Symfony\Component\HttpFoundation\RequestStack;
+use Symfony\Contracts\Service\ResetInterface;
 
 /**
  * Provides a service to handle various date related functionality.
  *
  * @ingroup i18n
  */
-class DateFormatter implements DateFormatterInterface {
+class DateFormatter implements DateFormatterInterface, ResetInterface {
   use StringTranslationTrait;
 
   /**
@@ -305,6 +306,14 @@ class DateFormatter implements DateFormatterInterface {
       $this->languageManager->setConfigOverrideLanguage($original_language);
     }
     return $this->dateFormats[$type][$langcode];
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function reset(): void {
+    // Another process can change a date format.
+    $this->dateFormats = [];
   }
 
 }

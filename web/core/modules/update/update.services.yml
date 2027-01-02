@@ -7,6 +7,8 @@ services:
     autowire: true
   update.manager:
     class: Drupal\update\UpdateManager
+    tags:
+      - { name: kernel.reset, method: resetRequestState }
   Drupal\update\UpdateManagerInterface: '@update.manager'
   update.processor:
     class: Drupal\update\UpdateProcessor

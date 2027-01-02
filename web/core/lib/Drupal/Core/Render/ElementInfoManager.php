@@ -31,7 +31,7 @@ class ElementInfoManager extends DefaultPluginManager implements ElementInfoMana
   /**
    * Stores the available element information.
    *
-   * @var array
+   * @var array|null
    */
   protected $elementInfo;
 
@@ -164,6 +164,14 @@ class ElementInfoManager extends DefaultPluginManager implements ElementInfoMana
     $this->cacheBackend->deleteMultiple($cids);
 
     parent::clearCachedDefinitions();
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function resetRequestState(): void {
+    parent::resetRequestState();
+    $this->elementInfo = NULL;
   }
 
   /**

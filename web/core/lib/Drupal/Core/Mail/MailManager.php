@@ -155,6 +155,15 @@ class MailManager extends DefaultPluginManager implements MailManagerInterface {
   /**
    * {@inheritdoc}
    */
+  public function resetRequestState(): void {
+    parent::resetRequestState();
+    // The configuration decides which plugin sends a message.
+    $this->instances = [];
+  }
+
+  /**
+   * {@inheritdoc}
+   */
   public function mail($module, $key, $to, $langcode, $params = [], $reply = NULL, $send = TRUE) {
     // Mailing can invoke rendering (e.g., generating URLs, replacing tokens),
     // but emails are not HTTP responses: they're not cached, they don't have

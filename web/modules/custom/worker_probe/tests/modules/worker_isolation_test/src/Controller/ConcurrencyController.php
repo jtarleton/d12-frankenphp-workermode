@@ -10,6 +10,7 @@ use Drupal\field\Entity\FieldStorageConfig;
 use Drupal\node\Entity\Node;
 use Drupal\node\Entity\NodeType;
 use Drupal\path_alias\Entity\PathAlias;
+use Drupal\system\Entity\Menu;
 use Drupal\user\Entity\Role;
 use Drupal\user\Entity\User;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -102,6 +103,8 @@ final class ConcurrencyController {
       'published' => $node->access('view'),
       'alias' => \Drupal::service('path_alias.manager')->getAliasByPath('/node/1'),
       'field' => isset($fields['field_added']),
+      'value' => $node->hasField('field_added') ? $node->get('field_added')->value : NULL,
+      'menu' => \Drupal::service('plugin.manager.block')->hasDefinition('system_menu_block:added'),
       'theme' => \Drupal::theme()->getActiveTheme()->getName(),
       'state' => \Drupal::state()->get('worker_isolation_change'),
       'blocked' => User::load(1)->isBlocked(),
@@ -124,6 +127,8 @@ final class ConcurrencyController {
       'published' => Node::load(1)->setUnpublished()->save(),
       'alias' => PathAlias::create(['path' => '/node/1', 'alias' => '/changed'])->save(),
       'field' => $this->addField(),
+      'value' => Node::load(1)->set('field_added', 'Changed')->save(),
+      'menu' => $this->addMenu(),
       'theme' => $this->changeTheme(),
       'state' => \Drupal::state()->set('worker_isolation_change', 'Changed'),
       'blocked' => User::load(1)->block()->save(),
@@ -156,6 +161,15 @@ final class ConcurrencyController {
   private function changeTheme(): void {
     \Drupal::service('theme_installer')->install(['default_admin']);
     \Drupal::configFactory()->getEditable('system.theme')->set('default', 'default_admin')->save();
+  }
+
+  /**
+   * Adds a menu, which has a block.
+   */
+  private function addMenu(): void {
+    Menu::create(['id' => 'added', 'label' => 'Added'])->save();
+    // The menu does this itself if the Block module is installed.
+    \Drupal::service('plugin.manager.block')->clearCachedDefinitions();
   }
 
 }

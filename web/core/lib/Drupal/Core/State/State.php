@@ -221,4 +221,12 @@ class State extends CacheCollector implements StateInterface {
     }
   }
 
+  /**
+   * Forgets the data of the current request, without clearing any cache.
+   */
+  public function resetRequestState(): void {
+    $this->reset();
+    $this->keysSetDuringRequest = [];
+  }
+
 }

@@ -28,7 +28,7 @@ class PathProcessorLanguage implements InboundPathProcessorInterface, OutboundPa
   /**
    * Flag indicating whether the site is multilingual.
    *
-   * @var bool
+   * @var bool|null
    */
   protected $multilingual;
 
@@ -140,6 +140,14 @@ class PathProcessorLanguage implements InboundPathProcessorInterface, OutboundPa
    */
   public function reset() {
     $this->processors = [];
+  }
+
+  /**
+   * Forgets the languages and the configuration of the current request.
+   */
+  public function resetRequestState(): void {
+    $this->reset();
+    $this->multilingual = NULL;
   }
 
 }

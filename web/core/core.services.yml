@@ -446,6 +446,8 @@ services:
   config.storage:
     class: Drupal\Core\Config\CachedStorage
     arguments: ['@config.storage.active', '@cache.config']
+    tags:
+      - { name: kernel.reset, method: resetListCache }
   Drupal\Core\Config\StorageCacheInterface: '@config.storage'
   config.storage.active:
     class: Drupal\Core\Config\DatabaseStorage
@@ -652,7 +654,7 @@ services:
       - { name: needs_destruction }
       # Another process may have changed the state. Do not use resetCache() here,
       # because it also deletes the shared cache item.
-      - { name: kernel.reset, method: reset }
+      - { name: kernel.reset, method: resetRequestState }
   Drupal\Core\State\StateInterface: '@state'
   queue:
     class: Drupal\Core\Queue\QueueFactory
@@ -1153,6 +1155,8 @@ services:
     arguments: ['@database']
     tags:
       - { name: backend_overridable }
+      # These locks stay in the database until they are released.
+      - { name: kernel.reset, method: resetRequestState }
   router.request_context:
     class: Drupal\Core\Routing\RequestContext
     tags:
@@ -1698,6 +1702,7 @@ services:
     arguments: ['@cache.default', '@lock', '@module_handler', '@theme_handler', '@cache.bootstrap', '@extension.list.module', '@kernel', '@keyvalue']
     tags:
       - { name: needs_destruction }
+      - { name: kernel.reset, method: resetRequestState }
     calls:
       - [setThemeManager, ['@theme.manager']]
   Drupal\Core\Theme\Registry: '@theme.registry'
@@ -1907,7 +1912,7 @@ services:
       # when Symfony VarDumper is available.
       - { name: twig.extension, priority: 25 }
   twig.loader:
-    class: Twig\Loader\ChainLoader
+    class: Drupal\Core\Template\Loader\ChainLoader
     public: false
     tags:
       - { name: service_collector, tag: twig.loader, call: addLoader, required: TRUE }

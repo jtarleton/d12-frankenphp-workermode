@@ -287,6 +287,14 @@ class TypedDataManager extends DefaultPluginManager implements TypedDataManagerI
   /**
    * {@inheritdoc}
    */
+  public function resetRequestState(): void {
+    parent::resetRequestState();
+    $this->prototypes = new \WeakMap();
+  }
+
+  /**
+   * {@inheritdoc}
+   */
   public function getCanonicalRepresentation(TypedDataInterface $data) {
     $data_definition = $data->getDataDefinition();
     // In case a list is passed, respect the 'wrapped' key of its data type.

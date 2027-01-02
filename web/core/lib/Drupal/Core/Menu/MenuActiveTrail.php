@@ -165,4 +165,14 @@ class MenuActiveTrail extends CacheCollector implements MenuActiveTrailInterface
     return NULL;
   }
 
+  /**
+   * Forgets the data of the current request, without clearing any cache.
+   */
+  public function resetRequestState(): void {
+    $this->reset();
+    // Both belong to the route of the request.
+    $this->cid = NULL;
+    $this->tags = [];
+  }
+
 }

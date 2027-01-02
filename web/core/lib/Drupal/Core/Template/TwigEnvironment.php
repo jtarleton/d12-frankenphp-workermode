@@ -9,6 +9,7 @@ use Drupal\Core\PhpStorage\PhpStorageFactory;
 use Drupal\Core\Render\Markup;
 use Drupal\Core\Serialization\Yaml;
 use Drupal\Core\State\StateInterface;
+use Symfony\Contracts\Service\ResetInterface;
 use Twig\Environment;
 use Twig\Error\SyntaxError;
 use Twig\Extension\SandboxExtension;
@@ -21,7 +22,7 @@ use Twig\Source;
  * Instances of this class are used to store the configuration and extensions,
  * and are used to load templates from the file system or other locations.
  */
-class TwigEnvironment extends Environment {
+class TwigEnvironment extends Environment implements ResetInterface {
 
   /**
    * Key name of the Twig cache prefix metadata key-value pair in State.
@@ -231,6 +232,22 @@ class TwigEnvironment extends Environment {
     // Prefix all inline templates with a special comment.
     $template_string = '{# inline_template_start #}' . $template_string;
     return Markup::create($this->createTemplate($template_string)->render($context));
+  }
+
+  /**
+   * Forgets the loaded templates.
+   *
+   * The name of a template can lead to another file in another theme. A loaded
+   * template also keeps the template that it extends. The compiled templates
+   * stay in the file cache.
+   */
+  public function reset(): void {
+    $this->templateClasses = [];
+    // Twig has no method for this.
+    \Closure::bind(function (): void {
+      // @phpstan-ignore property.private
+      $this->loadedTemplates = [];
+    }, $this, Environment::class)();
   }
 
 }

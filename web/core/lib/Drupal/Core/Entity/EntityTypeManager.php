@@ -148,6 +148,13 @@ class EntityTypeManager extends DefaultPluginManager implements EntityTypeManage
   }
 
   /**
+   * {@inheritdoc}
+   */
+  public function resetRequestState(): void {
+    // ::reset() only drops the definitions if they changed.
+  }
+
+  /**
    * Gets the string translation service.
    *
    * @return \Drupal\Core\StringTranslation\TranslationInterface

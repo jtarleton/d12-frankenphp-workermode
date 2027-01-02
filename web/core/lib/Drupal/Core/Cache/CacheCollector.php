@@ -80,7 +80,7 @@ abstract class CacheCollector implements CacheCollectorInterface, DestructableIn
   /**
    * Constructs a CacheCollector object.
    *
-   * @param string $cid
+   * @param string|null $cid
    *   The cid for the array being cached.
    * @param \Drupal\Core\Cache\CacheBackendInterface $cache
    *   The cache backend.

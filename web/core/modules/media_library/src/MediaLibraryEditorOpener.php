@@ -17,36 +17,19 @@ use Drupal\editor\Ajax\EditorDialogSave;
 class MediaLibraryEditorOpener implements MediaLibraryOpenerInterface {
 
   /**
-   * The text format entity storage.
-   *
-   * @var \Drupal\Core\Config\Entity\ConfigEntityStorageInterface
-   */
-  protected $filterStorage;
-
-  /**
-   * The media storage.
-   *
-   * @var \Drupal\Core\Entity\ContentEntityStorageInterface
-   */
-  protected $mediaStorage;
-
-  /**
    * The MediaLibraryEditorOpener constructor.
    *
-   * @param \Drupal\Core\Entity\EntityTypeManagerInterface $entity_type_manager
+   * @param \Drupal\Core\Entity\EntityTypeManagerInterface $entityTypeManager
    *   The entity type manager.
    */
-  public function __construct(EntityTypeManagerInterface $entity_type_manager) {
-    $this->filterStorage = $entity_type_manager->getStorage('filter_format');
-    $this->mediaStorage = $entity_type_manager->getStorage('media');
-  }
+  public function __construct(protected EntityTypeManagerInterface $entityTypeManager) {}
 
   /**
    * {@inheritdoc}
    */
   public function checkAccess(MediaLibraryState $state, AccountInterface $account) {
     $filter_format_id = $state->getOpenerParameters()['filter_format_id'];
-    $filter_format = $this->filterStorage->load($filter_format_id);
+    $filter_format = $this->entityTypeManager->getStorage('filter_format')->load($filter_format_id);
     if (empty($filter_format)) {
       return AccessResult::forbidden()
         ->addCacheTags(['filter_format_list'])
@@ -54,14 +37,14 @@ class MediaLibraryEditorOpener implements MediaLibraryOpenerInterface {
     }
     $filters = $filter_format->filters();
     return $filter_format->access('use', $account, TRUE)
-      ->andIf(AccessResult::allowedIf($filters->has('media_embed') && $filters->get('media_embed')->status === TRUE));
+      ->andIf(AccessResult::allowedIf($filters->has('media_embed') && $filters->get('media_embed')->getConfiguration()['status'] === TRUE));
   }
 
   /**
    * {@inheritdoc}
    */
   public function getSelectionResponse(MediaLibraryState $state, array $selected_ids) {
-    $selected_media = $this->mediaStorage->load(reset($selected_ids));
+    $selected_media = $this->entityTypeManager->getStorage('media')->load(reset($selected_ids));
 
     $response = new AjaxResponse();
     $values = [

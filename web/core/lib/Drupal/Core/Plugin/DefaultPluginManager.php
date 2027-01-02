@@ -239,6 +239,22 @@ class DefaultPluginManager extends PluginManagerBase implements PluginManagerInt
   }
 
   /**
+   * Forgets what this object keeps in memory, without clearing any cache.
+   *
+   * A persistent application server calls this between requests. Another
+   * process can change the definitions in the meantime, which clears the shared
+   * cache but not the memory of this process.
+   *
+   * @see \Drupal\Core\DependencyInjection\Compiler\RegisterResettableServicesPass
+   */
+  public function resetRequestState(): void {
+    if ($this->discovery instanceof CachedDiscoveryInterface) {
+      $this->discovery->clearCachedDefinitions();
+    }
+    $this->definitions = NULL;
+  }
+
+  /**
    * Returns the cached plugin definitions of the decorated discovery class.
    *
    * @return array|null

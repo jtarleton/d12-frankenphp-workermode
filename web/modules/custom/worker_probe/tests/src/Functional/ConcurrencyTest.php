@@ -133,6 +133,8 @@ class ConcurrencyTest extends WorkerIsolationTestBase {
       'blocked' => ['blocked' => TRUE],
       'type' => ['type' => 'Changed'],
       'field' => ['field' => TRUE],
+      'value' => ['value' => 'Changed'],
+      'menu' => ['menu' => TRUE],
       'published' => ['published' => FALSE],
       'module' => ['module' => TRUE, 'route' => 1],
       'uninstall' => ['module' => FALSE, 'route' => 0],

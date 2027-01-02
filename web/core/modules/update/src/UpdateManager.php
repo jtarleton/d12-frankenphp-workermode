@@ -303,4 +303,11 @@ class UpdateManager implements UpdateManagerInterface {
     $this->availableReleasesTempStore->deleteAll();
   }
 
+  /**
+   * Forgets the projects, without clearing the stored ones.
+   */
+  public function resetRequestState(): void {
+    $this->projects = [];
+  }
+
 }

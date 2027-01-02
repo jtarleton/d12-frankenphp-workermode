@@ -5,16 +5,17 @@ namespace Drupal\update;
 use Drupal\Component\Datetime\TimeInterface;
 use Drupal\Component\Utility\Crypt;
 use Drupal\Core\Config\ConfigFactoryInterface;
-use Drupal\Core\KeyValueStore\KeyValueFactoryInterface;
 use Drupal\Core\KeyValueStore\KeyValueExpirableFactoryInterface;
-use Drupal\Core\State\StateInterface;
+use Drupal\Core\KeyValueStore\KeyValueFactoryInterface;
 use Drupal\Core\PrivateKey;
 use Drupal\Core\Queue\QueueFactory;
+use Drupal\Core\State\StateInterface;
+use Symfony\Contracts\Service\ResetInterface;
 
 /**
  * Process project update information.
  */
-class UpdateProcessor implements UpdateProcessorInterface {
+class UpdateProcessor implements UpdateProcessorInterface, ResetInterface {
 
   /**
    * The update fetch queue.
@@ -256,6 +257,14 @@ class UpdateProcessor implements UpdateProcessorInterface {
    */
   public function deleteQueueItem($item) {
     return $this->fetchQueue->deleteItem($item);
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function reset(): void {
+    $this->fetchTasks = [];
+    $this->failed = [];
   }
 
 }

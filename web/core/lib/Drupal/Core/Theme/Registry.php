@@ -868,4 +868,14 @@ class Registry implements DestructableInterface {
     return $this->preprocessForSuggestions;
   }
 
+  /**
+   * Forgets the data of the current request, without clearing any cache.
+   */
+  public function resetRequestState(): void {
+    $this->registry = [];
+    $this->runtimeRegistry = [];
+    $this->preprocessForSuggestions = NULL;
+    $this->themeHookList = NULL;
+  }
+
 }

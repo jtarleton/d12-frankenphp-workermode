@@ -6,11 +6,12 @@ use Drupal\Core\Cache\Cache;
 use Drupal\Core\Cache\CacheBackendInterface;
 use Drupal\Core\Field\FieldStorageDefinitionInterface;
 use Drupal\Core\KeyValueStore\KeyValueFactoryInterface;
+use Symfony\Contracts\Service\ResetInterface;
 
 /**
  * Provides a repository for installed entity definitions.
  */
-class EntityLastInstalledSchemaRepository implements EntityLastInstalledSchemaRepositoryInterface {
+class EntityLastInstalledSchemaRepository implements EntityLastInstalledSchemaRepositoryInterface, ResetInterface {
 
   /**
    * The loaded installed entity type definitions.
@@ -171,6 +172,16 @@ class EntityLastInstalledSchemaRepository implements EntityLastInstalledSchemaRe
     unset($definitions[$storage_definition->getName()]);
     unset($this->entityFieldStorageDefinitions[$entity_type_id]);
     $this->setLastInstalledFieldStorageDefinitions($entity_type_id, $definitions);
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function reset(): void {
+    // Another process can install an entity type or a field. An entity that is
+    // loaded without its new field would also end up in the persistent cache.
+    $this->entityTypeDefinitions = NULL;
+    $this->entityFieldStorageDefinitions = NULL;
   }
 
 }

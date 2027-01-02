@@ -3,16 +3,17 @@
 namespace Drupal\Core\Locale;
 
 use Drupal\Core\Extension\ModuleHandlerInterface;
+use Symfony\Contracts\Service\ResetInterface;
 
 /**
  * Provides list of countries.
  */
-class CountryManager implements CountryManagerInterface {
+class CountryManager implements CountryManagerInterface, ResetInterface {
 
   /**
    * An array of country code => country name pairs.
    *
-   * @var string[][]
+   * @var string[][]|null
    */
   protected $countries;
 
@@ -320,6 +321,14 @@ class CountryManager implements CountryManagerInterface {
     }
 
     return $this->countries;
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function reset(): void {
+    // The names are in the language of the request.
+    $this->countries = NULL;
   }
 
 }

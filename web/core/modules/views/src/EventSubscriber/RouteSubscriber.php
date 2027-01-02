@@ -3,13 +3,14 @@
 namespace Drupal\views\EventSubscriber;
 
 use Drupal\Core\Entity\EntityTypeManagerInterface;
-use Drupal\Core\State\StateInterface;
 use Drupal\Core\Routing\RouteSubscriberBase;
 use Drupal\Core\Routing\RoutingEvents;
+use Drupal\Core\State\StateInterface;
 use Drupal\views\Plugin\views\display\DisplayRouterInterface;
 use Drupal\views\ViewExecutable;
 use Drupal\views\Views;
 use Symfony\Component\Routing\RouteCollection;
+use Symfony\Contracts\Service\ResetInterface;
 
 /**
  * Builds up the routes of all views.
@@ -20,7 +21,7 @@ use Symfony\Component\Routing\RouteCollection;
  *
  * @see \Drupal\views\Plugin\views\display\PathPluginBase
  */
-class RouteSubscriber extends RouteSubscriberBase {
+class RouteSubscriber extends RouteSubscriberBase implements ResetInterface {
 
   /**
    * Stores a list of view,display IDs which haven't be used in the alter event.
@@ -61,7 +62,7 @@ class RouteSubscriber extends RouteSubscriberBase {
   /**
    * Resets the internal state of the route subscriber.
    */
-  public function reset() {
+  public function reset(): void {
     $this->viewsDisplayPairs = NULL;
   }
 

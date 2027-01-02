@@ -18,7 +18,7 @@ class WidgetPluginManager extends DefaultPluginManager {
   /**
    * An array of widget options for each field type.
    *
-   * @var array
+   * @var array|null
    */
   protected $widgetOptions;
 
@@ -186,6 +186,14 @@ class WidgetPluginManager extends DefaultPluginManager {
     }
 
     return $this->widgetOptions;
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function resetRequestState(): void {
+    parent::resetRequestState();
+    $this->widgetOptions = NULL;
   }
 
   /**

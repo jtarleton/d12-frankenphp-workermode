@@ -13,18 +13,19 @@ use Drupal\Core\Serialization\Yaml;
 use Drupal\Core\StringTranslation\StringTranslationTrait;
 use Drupal\Core\StringTranslation\TranslationInterface;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
+use Symfony\Contracts\Service\ResetInterface;
 
 /**
  * The ConfigManager provides helper functions for the configuration system.
  */
-class ConfigManager implements ConfigManagerInterface {
+class ConfigManager implements ConfigManagerInterface, ResetInterface {
   use StringTranslationTrait;
   use StorageCopyTrait;
 
   /**
    * The configuration collection info.
    *
-   * @var \Drupal\Core\Config\ConfigCollectionInfo
+   * @var \Drupal\Core\Config\ConfigCollectionInfo|null
    */
   protected $configCollectionInfo;
 
@@ -478,6 +479,14 @@ class ConfigManager implements ConfigManagerInterface {
       }
     }
     return $missing_dependencies;
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function reset(): void {
+    // Each language has a collection, and another process can add a language.
+    $this->configCollectionInfo = NULL;
   }
 
 }

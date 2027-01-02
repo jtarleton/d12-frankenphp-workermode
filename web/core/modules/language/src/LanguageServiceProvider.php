@@ -31,6 +31,7 @@ class LanguageServiceProvider extends ServiceProviderBase {
       $container->register('path_processor_language', 'Drupal\language\HttpKernel\PathProcessorLanguage')
         ->addTag('path_processor_inbound', ['priority' => 300])
         ->addTag('path_processor_outbound', ['priority' => 100])
+        ->addTag('kernel.reset', ['method' => 'resetRequestState'])
         ->addArgument(new Reference('config.factory'))
         ->addArgument(new Reference('language_manager'))
         ->addArgument(new Reference('language_negotiator'))

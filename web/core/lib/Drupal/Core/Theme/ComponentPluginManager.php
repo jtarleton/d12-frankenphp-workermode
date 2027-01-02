@@ -171,6 +171,14 @@ class ComponentPluginManager extends DefaultPluginManager implements Categorizin
   }
 
   /**
+   * {@inheritdoc}
+   */
+  public function resetRequestState(): void {
+    parent::resetRequestState();
+    $this->componentNegotiator->clearCache();
+  }
+
+  /**
    * Creates the library declaration array from a component definition.
    *
    * @param array $definition

@@ -8,6 +8,7 @@ use Drupal\Core\Routing\RoutingEvents;
 use Drupal\workflows\Entity\Workflow;
 use Symfony\Component\Routing\Route;
 use Symfony\Component\Routing\RouteCollection;
+use Symfony\Contracts\Service\ResetInterface;
 
 /**
  * Subscriber for moderated revisionable entity forms.
@@ -19,12 +20,12 @@ use Symfony\Component\Routing\RouteCollection;
  *
  * @see https://www.drupal.org/node/2940575
  */
-class ContentModerationRouteSubscriber extends RouteSubscriberBase {
+class ContentModerationRouteSubscriber extends RouteSubscriberBase implements ResetInterface {
 
   /**
    * An associative array of moderated entity types keyed by ID.
    *
-   * @var \Drupal\Core\Entity\ContentEntityTypeInterface[]
+   * @var \Drupal\Core\Entity\EntityTypeInterface[]|null
    */
   protected $moderatedEntityTypes;
 
@@ -75,11 +76,12 @@ class ContentModerationRouteSubscriber extends RouteSubscriberBase {
   /**
    * Returns the moderated entity types.
    *
-   * @return \Drupal\Core\Entity\ContentEntityTypeInterface[]
+   * @return \Drupal\Core\Entity\EntityTypeInterface[]
    *   An associative array of moderated entity types keyed by ID.
    */
   protected function getModeratedEntityTypes() {
     if (!isset($this->moderatedEntityTypes)) {
+      $this->moderatedEntityTypes = [];
       $entity_types = $this->entityTypeManager->getDefinitions();
       /** @var \Drupal\workflows\WorkflowInterface $workflow */
       foreach (Workflow::loadMultipleByType('content_moderation') as $workflow) {
@@ -102,6 +104,13 @@ class ContentModerationRouteSubscriber extends RouteSubscriberBase {
     // entity type.
     $events[RoutingEvents::ALTER] = ['onAlterRoutes', -200];
     return $events;
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function reset(): void {
+    $this->moderatedEntityTypes = NULL;
   }
 
 }

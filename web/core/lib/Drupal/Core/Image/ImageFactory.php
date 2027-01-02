@@ -3,16 +3,17 @@
 namespace Drupal\Core\Image;
 
 use Drupal\Core\ImageToolkit\ImageToolkitManager;
+use Symfony\Contracts\Service\ResetInterface;
 
 /**
  * Provides a factory for image objects.
  */
-class ImageFactory {
+class ImageFactory implements ResetInterface {
 
   /**
    * The image toolkit ID to use for this factory.
    *
-   * @var string
+   * @var string|null
    */
   protected $toolkitId;
 
@@ -97,6 +98,13 @@ class ImageFactory {
     $toolkit_id = $toolkit_id ?: $this->getToolkitId();
     $definition = $this->toolkitManager->getDefinition($toolkit_id);
     return call_user_func($definition['class'] . '::getSupportedExtensions');
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function reset(): void {
+    $this->toolkitId = NULL;
   }
 
 }
