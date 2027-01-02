@@ -68,3 +68,13 @@ worker_isolation_test.database_write:
   defaults: { _controller: '\Drupal\worker_isolation_test\Controller\DatabaseController::write' }
   options: { no_cache: TRUE }
   requirements: { _access: 'TRUE' }
+worker_isolation_test.database_session:
+  path: '/worker-isolation/database-session'
+  defaults: { _controller: '\Drupal\worker_isolation_test\Controller\DatabaseSessionController::report' }
+  options: { no_cache: TRUE }
+  requirements: { _access: 'TRUE' }
+worker_isolation_test.database_session_leave:
+  path: '/worker-isolation/database-session/{kind}'
+  defaults: { _controller: '\Drupal\worker_isolation_test\Controller\DatabaseSessionController::leave' }
+  options: { no_cache: TRUE }
+  requirements: { _access: 'TRUE' }
