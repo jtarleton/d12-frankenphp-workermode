@@ -32,6 +32,11 @@ abstract class WorkerIsolationTestBase extends BrowserTestBase {
   protected static $modules = ['worker_isolation_test'];
 
   /**
+   * The number of workers.
+   */
+  protected int $workers = 1;
+
+  /**
    * The FrankenPHP process.
    */
   private ?Process $server = NULL;
@@ -75,7 +80,7 @@ abstract class WorkerIsolationTestBase extends BrowserTestBase {
    * {@inheritdoc}
    */
   protected function initMink(): Session {
-    $worker = self::isWorker() ? "worker {$this->root}/index.php 1" : '';
+    $worker = self::isWorker() ? "worker {$this->root}/index.php {$this->workers}" : '';
     $this->caddyfile = tempnam(sys_get_temp_dir(), 'isolation-');
     file_put_contents($this->caddyfile, "{\n admin off\n auto_https off\n frankenphp {\n  $worker\n }\n}\n{$this->baseUrl} {\n root * {$this->root}\n rewrite * /index.php\n php\n}\n");
     $this->startServer();
@@ -94,7 +99,8 @@ abstract class WorkerIsolationTestBase extends BrowserTestBase {
     $this->server?->stop();
     // Do not inherit the worker of the development site.
     $command = ['frankenphp', 'run', '--config', $this->caddyfile, '--adapter', 'caddyfile'];
-    $environment = ['FRANKENPHP_CONFIG' => FALSE, 'FRANKENPHP_LOOP_MAX' => '500'];
+    // -1 never replaces a worker, which shows whether its memory grows.
+    $environment = ['FRANKENPHP_CONFIG' => FALSE, 'FRANKENPHP_LOOP_MAX' => getenv('WORKER_ISOLATION_LOOP_MAX') ?: '500'];
     $this->server = new Process($command, $this->root, $environment);
     $this->server->start();
     for ($i = 0; $i < 100; $i++) {
@@ -106,6 +112,14 @@ abstract class WorkerIsolationTestBase extends BrowserTestBase {
       usleep(100000);
     }
     $this->fail('The server did not start: ' . $this->server->getErrorOutput());
+  }
+
+  /**
+   * Gets the memory that the server uses, in MiB.
+   */
+  protected function serverMemory(): int {
+    $status = (string) @file_get_contents('/proc/' . $this->server?->getPid() . '/status');
+    return preg_match('/^VmRSS:\s+(\d+)/m', $status, $matches) ? intdiv((int) $matches[1], 1024) : 0;
   }
 
   /**

@@ -78,3 +78,23 @@ worker_isolation_test.database_session_leave:
   defaults: { _controller: '\Drupal\worker_isolation_test\Controller\DatabaseSessionController::leave' }
   options: { no_cache: TRUE }
   requirements: { _access: 'TRUE' }
+worker_isolation_test.visitor:
+  path: '/worker-isolation/visitor'
+  defaults: { _controller: '\Drupal\worker_isolation_test\Controller\ConcurrencyController::visitor' }
+  options: { no_cache: TRUE }
+  requirements: { _access: 'TRUE' }
+worker_isolation_test.site:
+  path: '/worker-isolation/site'
+  defaults: { _controller: '\Drupal\worker_isolation_test\Controller\ConcurrencyController::site' }
+  options: { no_cache: TRUE }
+  requirements: { _access: 'TRUE' }
+worker_isolation_test.change_site:
+  path: '/worker-isolation/change-site/{kind}'
+  defaults: { _controller: '\Drupal\worker_isolation_test\Controller\ConcurrencyController::change' }
+  options: { no_cache: TRUE }
+  requirements: { _access: 'TRUE' }
+worker_isolation_test.create:
+  path: '/worker-isolation/create'
+  defaults: { _controller: '\Drupal\worker_isolation_test\Controller\ConcurrencyController::create' }
+  options: { no_cache: TRUE }
+  requirements: { _access: 'TRUE' }
