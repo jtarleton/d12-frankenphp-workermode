@@ -572,31 +572,52 @@ abstract class Database {
   }
 
   /**
-   * Replaces the open connections that the database server no longer answers.
+   * Ends the use of the database by a request.
    *
-   * A persistent application server keeps connections open between requests.
-   * They can be lost in the meantime, or during the previous request. Call this
-   * only between requests: no statement is ever repeated, because it is unknown
-   * whether the server ran a statement if the connection was lost.
+   * Without a persistent application server, the end of the process closes all
+   * connections. In a worker, an open connection would pass on its settings,
+   * temporary tables, locks and open transactions to the next request, and the
+   * database server could end it in the meantime. The connection objects stay
+   * in use and connect again when the next request needs them.
    *
-   * A connection that cannot be replaced remains as it is. As without a
-   * persistent application server, only a request that uses it fails.
+   * @param array<string|int,array<string|int,ConnectionInfoArray>> $info
+   *   The connection information to return to. Connections that are not part of
+   *   it are removed.
    *
    * @internal
    */
-  public static function replaceLostConnections(): void {
+  public static function endRequest(array $info): void {
     foreach (self::$connections as $key => $targets) {
       foreach ($targets as $target => $connection) {
-        if (!$connection->isClientConnectionAlive()) {
-          try {
-            $connection->replaceClientConnection(self::openConnection($key, $target));
-          }
-          catch (\Exception) {
-            // The first statement on this connection fails.
-          }
+        $connection->closeClientConnection();
+        if (($info[$key][$target] ?? NULL) !== (self::$databaseInfo[$key][$target] ?? NULL)) {
+          unset(self::$connections[$key][$target]);
         }
       }
     }
+    self::$connections = array_filter(self::$connections);
+    self::$databaseInfo = $info;
+    self::$activeKey = 'default';
+    self::$ignoreTargets = [];
+    self::$logs = [];
+  }
+
+  /**
+   * Opens a new client connection for an existing connection object.
+   *
+   * @param string $key
+   *   The database connection key.
+   * @param string $target
+   *   The database target name.
+   *
+   * @return object
+   *   The client connection.
+   *
+   * @internal
+   */
+  public static function openClientConnection(string $key, string $target): object {
+    // The constructor of a driver can also set up the client connection.
+    return self::openConnection($key, $target)->getClientConnection();
   }
 
   /**

@@ -27,6 +27,8 @@ use Drupal\Core\Pager\PagerManagerInterface;
  */
 abstract class Connection {
 
+  use ClientConnectionTrait;
+
   /**
    * The database target this connection is for.
    *
@@ -76,13 +78,6 @@ abstract class Connection {
    * @var bool
    */
   protected $transactionalDDLSupport = FALSE;
-
-  /**
-   * The actual client connection.
-   *
-   * @var object
-   */
-  protected $connection;
 
   /**
    * The connection information for this connection object.
@@ -252,42 +247,24 @@ abstract class Connection {
   }
 
   /**
-   * Checks whether the database server still answers on this connection.
+   * Closes the client connection until it is needed again.
    *
-   * This sends a statement without side effects. It does not use ::query(), so
-   * that it is not logged and dispatches no events.
-   *
-   * @return bool
-   *   FALSE if the client connection was lost.
-   *
-   * @internal
-   */
-  public function isClientConnectionAlive(): bool {
-    try {
-      // The client can also trigger a warning about the lost connection.
-      return @$this->connection->query('SELECT 1') !== FALSE;
-    }
-    catch (\Throwable) {
-      return FALSE;
-    }
-  }
-
-  /**
-   * Replaces a lost client connection by the one of a new connection object.
-   *
-   * Services keep a reference to this object, so it must remain in use. The
-   * database server has rolled back what was not committed, so the state of the
-   * transactions is discarded as well.
-   *
-   * @param static $new
-   *   A new connection to the same database.
+   * Services keep a reference to this object, so it must remain usable. What
+   * was not committed is rolled back by the database server. Everything else
+   * that belongs to the connection, such as settings, temporary tables, locks
+   * and the query log, does not outlive it either.
    *
    * @internal
    */
-  public function replaceClientConnection(self $new): void {
-    $this->transactionManager()->voidClientTransaction();
-    $this->connection = $new->connection;
-    $this->transactionManager = $this->driverTransactionManager();
+  public function closeClientConnection(): void {
+    if (isset($this->transactionManager)) {
+      $this->transactionManager->voidClientTransaction();
+      $this->transactionManager = $this->driverTransactionManager();
+    }
+    $this->logger = NULL;
+    $this->enabledEvents = [];
+    $this->connection = NULL;
+    $this->isClientConnectionClosed = TRUE;
   }
 
   /**

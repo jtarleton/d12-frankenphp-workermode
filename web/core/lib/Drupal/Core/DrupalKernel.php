@@ -269,6 +269,11 @@ class DrupalKernel implements DrupalKernelInterface, TerminableInterface {
   protected static $isEnvironmentInitialized = FALSE;
 
   /**
+   * The database connection information that every request starts with.
+   */
+  private ?array $databaseInfo = NULL;
+
+  /**
    * The time zone and the time limit of PHP before the first request.
    *
    * @var array{timezone: string, max_execution_time: string}|null
@@ -755,6 +760,7 @@ class DrupalKernel implements DrupalKernelInterface, TerminableInterface {
           }
         }
         finally {
+          $this->endDatabaseRequest();
           // Release the request even if termination or cleanup fails.
           if ($this->prepared === TRUE) {
             $this->prepared = FALSE;
@@ -774,8 +780,8 @@ class DrupalKernel implements DrupalKernelInterface, TerminableInterface {
 
     try {
       if ($type === self::MAIN_REQUEST && $this->handlingRequests === 0) {
-        // This must precede the first use of the database by this request.
-        Database::replaceLostConnections();
+        // The previous request did not do this if it was not terminated.
+        $this->endDatabaseRequest();
       }
       $reboot = $type === self::MAIN_REQUEST && $this->resetServices && $this->handlingRequests === 0;
       if ($reboot && function_exists('batch_get')) {
@@ -824,6 +830,7 @@ class DrupalKernel implements DrupalKernelInterface, TerminableInterface {
         $this->container->get('theme.manager')->resetActiveTheme();
       }
       $this->handlingRequests++;
+      $this->databaseInfo ??= Database::getAllConnectionInfo();
       $this->phpSettings ??= [
         'timezone' => date_default_timezone_get(),
         'max_execution_time' => ini_get('max_execution_time'),
@@ -877,6 +884,16 @@ class DrupalKernel implements DrupalKernelInterface, TerminableInterface {
     if (!empty($runtime_mode['worker'])) {
       _drupal_exception_handler($error);
       exit;
+    }
+  }
+
+  /**
+   * Closes the database connections of a request in a persistent worker.
+   */
+  private function endDatabaseRequest(): void {
+    parse_str($_SERVER['APP_RUNTIME_MODE'] ?? '', $runtime_mode);
+    if (!empty($runtime_mode['worker'])) {
+      Database::endRequest($this->databaseInfo ?? Database::getAllConnectionInfo());
     }
   }
 
