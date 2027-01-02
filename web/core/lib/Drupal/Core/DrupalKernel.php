@@ -766,15 +766,6 @@ class DrupalKernel implements DrupalKernelInterface, TerminableInterface {
             $this->prepared = FALSE;
             $this->container->get('request_stack')->pop();
           }
-          if (!empty($runtime_mode['worker'])) {
-            // If sending a response fails while a part of it is handled as a
-            // subrequest, that request is still on the stack. The next request
-            // would be its subrequest.
-            $request_stack = $this->container->get('request_stack');
-            do {
-              $left = $request_stack->pop();
-            } while ($left !== NULL);
-          }
         }
       }
     }
@@ -791,6 +782,7 @@ class DrupalKernel implements DrupalKernelInterface, TerminableInterface {
       if ($type === self::MAIN_REQUEST && $this->handlingRequests === 0) {
         // The previous request did not do this if it was not terminated.
         $this->endDatabaseRequest();
+        $this->releaseRequests();
       }
       $reboot = $type === self::MAIN_REQUEST && $this->resetServices && $this->handlingRequests === 0;
       if ($reboot && function_exists('batch_get')) {
@@ -893,6 +885,24 @@ class DrupalKernel implements DrupalKernelInterface, TerminableInterface {
       // settings.php can replace the exception handler of Drupal.
       (get_exception_handler() ?? '_drupal_exception_handler')($error);
       exit;
+    }
+  }
+
+  /**
+   * Removes what the previous request left on the stack in a persistent worker.
+   *
+   * If sending a response fails while a part of it is handled as a subrequest,
+   * that subrequest is still on the stack, so ::terminate() removes the wrong
+   * one. The next request would then be a subrequest of the previous one. This
+   * is not done in ::terminate(), because the exception handler runs after it.
+   */
+  private function releaseRequests(): void {
+    parse_str($_SERVER['APP_RUNTIME_MODE'] ?? '', $runtime_mode);
+    if (!empty($runtime_mode['worker']) && $this->container?->initialized('request_stack')) {
+      $request_stack = $this->container->get('request_stack');
+      do {
+        $request = $request_stack->pop();
+      } while ($request !== NULL);
     }
   }
 
