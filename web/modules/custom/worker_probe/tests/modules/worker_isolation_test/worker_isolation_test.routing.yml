@@ -98,3 +98,13 @@ worker_isolation_test.create:
   defaults: { _controller: '\Drupal\worker_isolation_test\Controller\ConcurrencyController::create' }
   options: { no_cache: TRUE }
   requirements: { _access: 'TRUE' }
+worker_isolation_test.content:
+  path: '/worker-isolation/content'
+  defaults: { _controller: '\Drupal\worker_isolation_test\Controller\CacheController::content' }
+  options: { no_cache: TRUE }
+  requirements: { _access: 'TRUE' }
+worker_isolation_test.cache:
+  path: '/worker-isolation/cache'
+  defaults: { _controller: '\Drupal\worker_isolation_test\Controller\CacheController::report' }
+  options: { no_cache: TRUE }
+  requirements: { _access: 'TRUE' }

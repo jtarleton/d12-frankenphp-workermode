@@ -9,3 +9,5 @@ docker inspect suite-db >/dev/null 2>&1 || docker run -d --name suite-db --netwo
 docker run --rm -u 0 --volumes-from $W:ro -v suite-code-$N:/copy --entrypoint bash $(docker inspect -f '{{.Image}}' $W) -c "
   rsync -a --delete --exclude .git --exclude /web/sites/simpletest --exclude /web/sites/default/files --exclude '/web/sites/default/settings*.php' /var/www/html/ /copy/; mkdir -p /copy/web/sites/simpletest /copy/results; chown $U /copy /copy/web/sites/simpletest /copy/results"
 docker run -d --init --name suite-$N --network $NET --sysctl net.ipv4.tcp_tw_reuse=1 --shm-size 512m -v suite-code-$N:/var/www/html -u $U -w /var/www/html -e SIMPLETEST_DB=mysql://db:db@suite-db/db -e SIMPLETEST_BASE_URL=http://localhost -e BROWSERTEST_OUTPUT_DIRECTORY=/tmp/browser_output --entrypoint sleep $(docker inspect -f '{{.Image}}' $W) infinity >/dev/null
+# A plain container has assertions off. DDEV and Drupal CI turn them on.
+docker exec -u 0 suite-$N bash -c 'printf "zend.assertions=1\napc.enable_cli=1\n" > /etc/php-zts/conf.d/99-suite.ini'

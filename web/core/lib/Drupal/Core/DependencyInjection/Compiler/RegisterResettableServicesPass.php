@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\Core\DependencyInjection\Compiler;
 
 use Drupal\Core\Cache\CacheCollectorInterface;
+use Drupal\Core\Cache\MemoryCache\MemoryCacheInterface;
 use Drupal\Core\Plugin\DefaultPluginManager;
 use Drupal\Core\Utility\FileParsingCacheCollectorBase;
 use Symfony\Component\DependencyInjection\Compiler\CompilerPassInterface;
@@ -74,11 +75,13 @@ class RegisterResettableServicesPass implements CompilerPassInterface {
   }
 
   /**
-   * Adds the tag to all plugin managers and cache collectors.
+   * Adds the tag to plugin managers, cache collectors and memory caches.
    *
-   * Both keep a copy of something in a shared cache, which another process can
-   * change. This does not use autoconfiguration, because not all modules enable
-   * it, and a module can not know that its service needs this.
+   * The first two keep a copy of something in a shared cache, which another
+   * process can change. A memory cache replaces a property, so it can also hold
+   * what one user has access to. This does not use autoconfiguration, because
+   * not all modules enable it, and a module can not know that its service needs
+   * this.
    */
   private function tagCachedServices(ContainerBuilder $container): void {
     foreach ($container->getDefinitions() as $definition) {
@@ -90,6 +93,9 @@ class RegisterResettableServicesPass implements CompilerPassInterface {
       $reflection = $container->getReflectionClass($class, FALSE);
       if ($reflection?->isSubclassOf(DefaultPluginManager::class)) {
         $definition->addTag(self::TAG, ['method' => 'resetRequestState']);
+      }
+      elseif ($reflection?->implementsInterface(MemoryCacheInterface::class) && $reflection->hasMethod('reset') && !$definition->hasTag(self::TAG)) {
+        $definition->addTag(self::TAG, ['method' => 'reset']);
       }
       // Parsed files are compared by their modification time.
       elseif ($reflection?->implementsInterface(CacheCollectorInterface::class) && !$reflection->isSubclassOf(FileParsingCacheCollectorBase::class)) {

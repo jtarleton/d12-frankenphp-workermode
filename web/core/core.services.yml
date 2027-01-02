@@ -539,6 +539,8 @@ services:
   datetime.time:
     class: Drupal\Component\Datetime\Time
     arguments: ['@request_stack']
+    tags:
+      - { name: kernel.reset, method: resetRequestState, on_invalid: ignore }
   Drupal\Component\Datetime\TimeInterface: '@datetime.time'
   file_system:
     class: Drupal\Core\File\FileSystem

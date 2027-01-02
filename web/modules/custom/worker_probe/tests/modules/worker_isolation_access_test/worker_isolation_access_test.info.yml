@@ -1,0 +1,5 @@
+name: Worker isolation access test
+type: module
+description: Gives access to all content to users with one permission.
+package: Testing
+core_version_requirement: '>=12'

@@ -18,7 +18,7 @@ class Time implements TimeInterface {
   /**
    * A proxied request time if the request time is not available.
    */
-  protected float $proxyRequestTime;
+  protected ?float $proxyRequestTime = NULL;
 
   /**
    * Constructs a Time object.
@@ -95,6 +95,16 @@ class Time implements TimeInterface {
       $this->proxyRequestTime = $this->getCurrentMicroTime();
     }
     return $this->proxyRequestTime;
+  }
+
+  /**
+   * Forgets the time that replaces the request time without a request.
+   *
+   * @internal
+   *   Only for processes that handle several requests.
+   */
+  public function resetRequestState(): void {
+    $this->proxyRequestTime = NULL;
   }
 
 }

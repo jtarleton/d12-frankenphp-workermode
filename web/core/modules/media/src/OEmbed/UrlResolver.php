@@ -10,13 +10,14 @@ use Drupal\Core\Site\Settings;
 use GuzzleHttp\ClientInterface;
 use Psr\Http\Client\ClientExceptionInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Contracts\Service\ResetInterface;
 
 // cspell:ignore omitscript
 
 /**
  * Converts oEmbed media URLs into endpoint-specific resource URLs.
  */
-class UrlResolver implements UrlResolverInterface {
+class UrlResolver implements UrlResolverInterface, ResetInterface {
 
   /**
    * Static cache of discovered oEmbed resource URLs, keyed by canonical URL.
@@ -181,6 +182,14 @@ class UrlResolver implements UrlResolverInterface {
       }
     }
     return $resource_url ?? reset($endpoints)->buildResourceUrl($url);
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function reset(): void {
+    // The key does not contain the size that a request asks for.
+    $this->urlCache = [];
   }
 
 }

@@ -3,11 +3,12 @@
 namespace Drupal\views;
 
 use Drupal\Component\Render\FormattableMarkup;
+use Symfony\Contracts\Service\ResetInterface;
 
 /**
  * Defines a helper class for stuff related to views data.
  */
-class ViewsDataHelper {
+class ViewsDataHelper implements ResetInterface {
 
   /**
    * A prepared list of all fields, keyed by base_table and handler type.
@@ -178,6 +179,14 @@ class ViewsDataHelper {
     $a_title = mb_strtolower($a['title']);
     $b_title = mb_strtolower($b['title']);
     return $a_title <=> $b_title;
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function reset(): void {
+    // The labels depend on the language, and another process can add fields.
+    $this->fields = [];
   }
 
 }
