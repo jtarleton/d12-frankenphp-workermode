@@ -45,4 +45,18 @@ class VariationCacheFactory implements VariationCacheFactoryInterface {
     return $this->bins[$bin];
   }
 
+  /**
+   * Forgets the redirects and misses that the bins remember.
+   *
+   * A persistent application server calls this between requests, because
+   * another process can add or remove entries in the meantime.
+   */
+  public function reset(): void {
+    foreach ($this->bins as $bin) {
+      if ($bin instanceof VariationCache) {
+        $bin->reset();
+      }
+    }
+  }
+
 }

@@ -108,3 +108,8 @@ worker_isolation_test.cache:
   defaults: { _controller: '\Drupal\worker_isolation_test\Controller\CacheController::report' }
   options: { no_cache: TRUE }
   requirements: { _access: 'TRUE' }
+worker_isolation_test.variation:
+  path: '/worker-isolation/variation'
+  defaults: { _controller: '\Drupal\worker_isolation_test\Controller\CacheController::variation' }
+  options: { no_cache: TRUE }
+  requirements: { _access: 'TRUE' }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\worker_probe\Functional;
 
+use Drupal\Core\Cache\CacheableMetadata;
 use Drupal\Core\Database\Database;
 use Drupal\field\Entity\FieldConfig;
 use Drupal\field\Entity\FieldStorageConfig;
@@ -92,6 +93,29 @@ class CacheIsolationTest extends WorkerIsolationTestBase {
     FieldConfig::create(['entity_type' => 'node', 'bundle' => 'page', 'field_name' => 'late', 'label' => 'Late'])->save();
     if (!$report(200)['field']) {
       $problems[] = 'Views does not offer the new field.';
+    }
+    $this->assertSame([], $problems);
+  }
+
+  /**
+   * Tests an entry that another process adds after a request missed it.
+   */
+  public function testVariation(): void {
+    $this->startServer();
+    $report = fn (string $query = ''): mixed => json_decode($this->body($this->visitor(), 'visitor', "/worker-isolation/variation$query"), TRUE)['data'];
+    $store = fn () => \Drupal::service('variation_cache_factory')->get('default')->set(['worker_isolation_variation'], 'stored', new CacheableMetadata(), new CacheableMetadata());
+    $problems = [];
+    $this->assertNull($report());
+    $store();
+    if ($report() !== 'stored') {
+      $problems[] = 'The entry of another process is not found.';
+    }
+    \Drupal::cache()->delete('worker_isolation_variation');
+    $this->assertNull($report());
+    $store();
+    $report('?delete=1');
+    if (\Drupal::cache()->get('worker_isolation_variation')) {
+      $problems[] = 'The entry of another process is not deleted.';
     }
     $this->assertSame([], $problems);
   }

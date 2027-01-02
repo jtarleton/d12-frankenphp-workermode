@@ -164,6 +164,8 @@ class RequestStateResetTest extends KernelTestBase {
         'fullyLoaded' => TRUE,
         'loading' => TRUE,
       ],
+      'variation_cache.access_policy' => ['redirectChainCache' => ['old']],
+      'variation_cache.access_policy_memory' => ['redirectChainCache' => ['old']],
       'workspaces.manager' => ['activeWorkspace' => FALSE],
       'workspaces.repository' => ['tree' => ['old']],
       'workspaces.tracker' => ['associatedRevisions' => ['old'], 'associatedInitialRevisions' => ['old']],

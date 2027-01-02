@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\worker_isolation_test\Controller;
 
+use Drupal\Core\Cache\CacheableMetadata;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 
@@ -29,6 +30,18 @@ final class CacheController {
       'video' => \Drupal::service('media.oembed.url_resolver')->getResourceUrl('https://video.example.com/1', $request->query->getInt('width')),
       'field' => isset($fields['node__late.late']),
     ]);
+  }
+
+  /**
+   * Reports an entry of a cache that varies by context, or deletes it.
+   */
+  public function variation(Request $request): JsonResponse {
+    $cache = \Drupal::service('variation_cache_factory')->get('default');
+    $arguments = [['worker_isolation_variation'], new CacheableMetadata()];
+    if ($request->query->has('delete')) {
+      $cache->delete(...$arguments);
+    }
+    return new JsonResponse(['data' => $cache->get(...$arguments)->data ?? NULL]);
   }
 
 }

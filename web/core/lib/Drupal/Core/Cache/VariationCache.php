@@ -472,7 +472,9 @@ class VariationCache implements VariationCacheInterface {
   /**
    * Reset statically cached variables.
    *
-   * This is only used by tests.
+   * This is used by tests and between the requests of a persistent worker.
+   *
+   * @see \Drupal\Core\Cache\VariationCacheFactory::reset()
    *
    * @internal
    */

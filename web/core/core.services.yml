@@ -239,6 +239,8 @@ services:
   variation_cache_factory:
     class: Drupal\Core\Cache\VariationCacheFactory
     arguments: ['@request_stack', '@cache_factory', '@cache_contexts_manager']
+    tags:
+      - { name: kernel.reset, method: reset, on_invalid: ignore }
   Drupal\Core\Cache\VariationCacheFactory: '@variation_cache_factory'
   cache_contexts_manager:
     class: Drupal\Core\Cache\Context\CacheContextsManager
