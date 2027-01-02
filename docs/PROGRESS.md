@@ -274,6 +274,10 @@ Five more fixes come from reading the code, without a test that failed first. ST
 
 After a lost connection, the next visitor got an error 500 and the worker ended. A connection that survived passed on open transactions, temporary tables, locks and settings. The kernel now closes the connections at the end of each request, and they open again when needed. It never repeats a statement. [DATABASE.md](DATABASE.md) has the tests and a comparison with the upstream proposal.
 
+### Several workers
+
+Four workers with up to 16 requests at once gave every visitor their own data, also during crashes and module changes. At about 500 requests per second, the system ran out of ports for database connections. [WORKERS.md](WORKERS.md) has the details and the remedy.
+
 ## Verification
 
 ### Who checked what
@@ -396,7 +400,7 @@ For comparison, ptmkenny reports that his Behat suite went from 2 hours with ngi
 ### Limits
 
 - The simulation uses PHP's built-in server. It can't find problems in FrankenPHP itself, in threads or under load.
-- The FrankenPHP run used one worker and one request at a time. Parallel users and several workers are untested.
+- `check-leaks.php` uses one worker and one request at a time. [WORKERS.md](WORKERS.md) covers several workers.
 - It covers `GET` requests and one login. Logout and other form submissions aren't covered.
 - BigPipe doesn't take part, because its flushing breaks the simulation. `compare-worker.php` skips it, even when the module is installed.
 - The first version requested `/search/node`, which returns a 404 on the test site. `compare-worker.php` requests `/admin/people` instead.
@@ -475,7 +479,7 @@ These are worth keeping. They make the better story.
 - [x] Clean up after an error outside the HTTP kernel. See [the fix](#uncaught-error-fix).
 - [ ] Write a core test for that fix.
 - [ ] If PHP displays errors, answer with 500 after an error while sending. Symfony's runner sends the response, so the kernel can't catch it.
-- [ ] Test batches with the installer, `update.php`, Drush, visitors who disconnect and several workers.
+- [ ] Test batches with the installer, `update.php`, Drush, and visitors who disconnect. Several workers are done.
 - [x] Look for other `static` variables in functions. See [the statics](#static-variables).
 - [ ] Test the [open statics](STATICS.md#still-open), and the packages in `vendor/`.
 - [x] Fix the PHPStan errors in `NavigationRendererTest` and `HelperTest`.
@@ -505,7 +509,7 @@ Before posting anything there:
 
 ### Not looked at yet
 
-- Several workers at once, and load.
+- A long run with several workers. [WORKERS.md](WORKERS.md) has the short ones.
 - Logout, form submissions, file uploads and BigPipe.
 - Contrib modules, which can have all the same bugs.
 - Multisite. The kernel picks the site when it boots, not for each request.

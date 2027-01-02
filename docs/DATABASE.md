@@ -33,6 +33,8 @@ Our first fix checked with `SELECT 1` whether a connection still answered, and k
 
 **The cost:** about 0.2 to 0.3 ms per page in DDEV, where the database runs on the same machine. A cached page went from 0.51 to 0.73 ms, and a new one from 2.8 to 3.1 ms. Classic mode pays for the connection too. Over a network, or with encryption, it costs more.
 
+**A limit:** with hundreds of requests per second, the system can run out of ports. [WORKERS.md](WORKERS.md) has the numbers and a setting that solves it.
+
 MySQL can also reset a connection without closing it, but PHP's PDO driver doesn't offer that.
 
 ## Tests
